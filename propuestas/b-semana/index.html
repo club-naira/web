@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<link rel="icon" href="../assets/simbolo.png">
+<link rel="stylesheet" href="../assets/base.css">
+<script src="../assets/base.js"></script>
+<title>Propuesta B · La semana · Club Naira</title>
+<meta property="og:title" content="Propuesta B: La semana">
+<meta property="og:description" content="El horario del club es la portada.">
+<meta property="og:image" content="https://naira-propuestas.vercel.app/assets/capturas/og-b.jpg">
+<meta property="og:type" content="website">
+<meta name="description" content="Propuesta de diseño B para la web del Club Naira.">
+<style>
+body{font-family:"Bricolage Grotesque",sans-serif;--r:0}
+h1{font-size:clamp(42px,6.4vw,104px);font-weight:800;line-height:.92;letter-spacing:-.04em}
+h2{font-size:clamp(40px,7vw,112px);font-weight:800;line-height:.92;letter-spacing:-.04em}
+h3{font-size:clamp(24px,2.3vw,34px);font-weight:800}
+.intro{padding:clamp(28px,3.4vw,52px) var(--m) clamp(28px,3vw,44px);display:grid;grid-template-columns:1.5fr 1fr;gap:32px;align-items:end}
+.intro p{font-size:clamp(19px,1.5vw,22px);max-width:27em}
+.semana{display:flex;height:max(500px,calc(100svh - 370px));min-height:500px}
+.dia{flex:1;position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;text-align:left;padding:24px clamp(16px,2vw,32px);transition:flex-grow .6s cubic-bezier(.16,1,.3,1)}
+.dia[aria-expanded=true]{flex-grow:2.3}
+.dia:focus-visible{outline-offset:-6px;outline-color:currentColor}
+.d1{background:var(--indigo);color:#fff}.d2{background:var(--sol)}.d3{background:var(--teja-2);color:#fff}.d4{background:var(--cielo)}
+.dia .n{font-size:clamp(34px,4vw,64px);font-weight:800;line-height:.92;letter-spacing:-.04em;display:block}
+.dia .hoy{display:none;font-weight:800;font-size:20px;margin-top:10px}.dia.es-hoy .hoy{display:block}
+.dia img{position:absolute;right:0;top:0;width:52%;height:100%;object-fit:cover;opacity:0;visibility:hidden;translate:30px 0;transition:opacity .4s,visibility .4s,translate .6s cubic-bezier(.16,1,.3,1)}
+.dia[aria-expanded=true] img{opacity:1;visibility:visible;translate:0 0}
+.dia .t{display:block;max-width:15em}.dia[aria-expanded=true]>span{max-width:44%}
+.dia .t b{display:block;font-size:26px;line-height:1.1;margin-bottom:8px}.dia .t span{display:block}
+.club{background:#fff;padding:var(--gap) var(--m);display:grid;grid-template-columns:1.25fr 1fr;gap:40px clamp(32px,6vw,104px);align-items:start}
+.club h2{grid-column:1/-1}.club img{width:100%;aspect-ratio:4/3;object-fit:cover}.club p+p{margin-top:20px}.club .x{font-size:20px}
+.acts{background:var(--sol);padding:var(--gap) var(--m)}
+.acts ul{margin-top:48px;display:grid;gap:4px}
+.acts li{display:grid;grid-template-columns:1fr 1fr 220px;gap:32px;align-items:center}
+.acts li h3{font-size:clamp(34px,5.4vw,84px);letter-spacing:-.04em;line-height:1}.acts li p{font-size:20px;max-width:26em}
+.acts li img{width:220px;height:124px;object-fit:cover;transition:scale .4s cubic-bezier(.16,1,.3,1)}.acts li:hover img{scale:1.08}
+.fam{display:grid;grid-template-columns:1fr 1fr;background:var(--indigo);color:#fff}
+.fam>img{width:100%;height:100%;object-fit:cover}.fam div{padding:var(--gap) var(--m)}.fam h2{font-size:clamp(40px,5vw,80px)}.fam li{margin-top:32px}.fam li p{margin-top:6px;max-width:30em}
+.agenda{background:var(--teja-2);color:#fff;padding:var(--gap) var(--m)}
+.agenda ul{display:grid;grid-template-columns:repeat(4,1fr);gap:40px 28px;margin-top:56px}.agenda .m{display:block;font-size:clamp(36px,4.2vw,64px);font-weight:800;line-height:1;letter-spacing:-.04em}.agenda h3{font-size:20px;letter-spacing:0;line-height:1.2;margin:14px 0 4px}
+.nots{padding:var(--gap) var(--m)}.nots ul{display:grid;grid-template-columns:1.6fr 1fr;grid-template-rows:auto auto;gap:32px;margin-top:48px}.nots a{display:block;text-decoration:none}.nots a:hover h3{text-decoration:underline;text-decoration-thickness:4px}.nots li:first-child{grid-row:1/3}.nots li img{width:100%;object-fit:cover;aspect-ratio:16/9}.nots li:first-child img{aspect-ratio:5/4.7}.nots h3{margin:14px 0 4px}
+.cont{background:var(--sol);padding:var(--gap) var(--m);display:grid;grid-template-columns:1.6fr 1fr;gap:40px;align-items:end}
+.cont .tel{display:block;font-size:clamp(48px,9.4vw,168px);font-weight:800;letter-spacing:-.05em;line-height:.95;text-decoration:none;grid-column:1/-1;white-space:nowrap}.cont address{font-style:normal;font-size:20px}
+@media(max-width:900px){.intro,.club,.fam,.cont{grid-template-columns:1fr}.semana{flex-direction:column;height:auto;min-height:0}.dia{flex:none;width:100%;min-height:116px;gap:14px;padding:18px var(--m)}.dia[aria-expanded=true]{min-height:270px}.dia .n{font-size:36px}.dia .n br{display:none}.dia .t span{display:none}.dia[aria-expanded=true] .t span{display:block}.dia .t b{font-size:20px;margin:0}.dia[aria-expanded=true] .t b{margin-bottom:6px}.dia[aria-expanded=true]>span{max-width:58%}.dia img{width:38%}
+.acts li{grid-template-columns:1fr 110px;gap:4px 16px;padding:12px 0}.acts li p{grid-row:2;font-size:18px}.acts li img{width:110px;height:110px;grid-row:1/3;grid-column:2}.agenda ul{grid-template-columns:1fr 1fr}.nots ul{grid-template-columns:1fr}.nots li:first-child{grid-row:auto}.fam>img{aspect-ratio:4/3}}
+@media(min-width:600px) and (max-width:900px){.cont{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<a class="salto" href="#contenido">Saltar al contenido</a>
+<header class="cab"><a class="logo" href="#"><img src="../assets/logo.png" width="491" height="158" alt="Club Naira, asociación juvenil"></a>
+<nav aria-label="Principal"><a href="#club">El club</a><a href="#actividades">Actividades</a><a href="#familias">Familias</a><a href="#noticias">Noticias</a></nav>
+<a class="btn" href="#contacto">Pedir información</a><button class="menu" aria-label="Menú" aria-expanded="false"><svg width="26" height="20" viewBox="0 0 26 20" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M2 3h22M2 10h22M2 17h22"/></svg></button></header>
+<main id="contenido">
+<section class="intro"><h1>La tarde empieza en el Naira</h1><p>El club juvenil para niñas y chicas de Santa Cruz de Tenerife, de Primaria a la universidad. Esta es nuestra semana.</p></section>
+<div class="semana" id="semana">
+<button class="dia d1" aria-expanded="false" data-d="1234"><span><span class="n">Lunes<br> a jueves</span><span class="hoy">Hoy</span></span><span class="t"><b>Hora de estudio</b><span>Desde las 17:30, de 5.º de Primaria a Bachillerato, con monitoras que resuelven dudas.</span></span><img src="../assets/img/estudio.webp" width="1020" height="1088" alt="" loading="lazy"></button>
+<button class="dia d2" aria-expanded="true" data-d="5"><span><span class="n">Viernes</span><span class="hoy">Hoy</span></span><span class="t"><b>Primaria</b><span>De 18:00 a 20:00. Cocina, manualidades, baile y naturaleza.</span></span><img src="../assets/img/rocodromo.webp" width="1200" height="1600" alt="" loading="eager"></button>
+<button class="dia d3" aria-expanded="false" data-d="6"><span><span class="n">Sábado</span><span class="hoy">Hoy</span></span><span class="t"><b>3.º ESO a Bachillerato</b><span>De 17:00 a 18:00, un plan sorpresa. A mediodía, voluntariado en el comedor social.</span></span><img src="../assets/img/voley.webp" width="1024" height="768" alt="" loading="lazy"></button>
+<button class="dia d4" aria-expanded="false" data-d="0"><span><span class="n">A veces</span></span><span class="t"><b>Todas</b><span>Excursiones en familia, convivencias de verano y el Camino de Santiago.</span></span><img src="../assets/img/castro-mar.webp" width="1599" height="1599" alt="" loading="lazy"></button>
+</div>
+<section class="club" id="club"><h2 class="ver">Amigas, estudio y aire libre</h2><img src="../assets/img/corro-monte.webp" width="1600" height="1200" alt="Familias del club sentadas en corro durante una excursión" loading="lazy"><div class="x ver"><p>Somos una asociación juvenil sin ánimo de lucro. Ayudamos a los padres en la educación de sus hijas con planes de ocio y tiempo libre en un ambiente familiar.</p><p>Cada niña tiene una preceptora que la orienta y habla con sus padres de forma periódica.</p><p>El club está abierto a todas, sea cual sea su cultura o sus creencias. La formación espiritual está confiada a la Prelatura del Opus Dei.</p></div></section>
+<section class="acts" id="actividades"><h2>¿Qué hacemos?</h2><ul>
+<li class="ver"><h3>Cocinar</h3><p>Cookies, pizzas y clases con chef, también con padres y madres.</p><img src="../assets/img/galletas-bandeja.webp" width="1600" height="900" alt="Bandeja de galletas antes de hornear" loading="lazy"></li>
+<li class="ver"><h3>Escalar</h3><p>Tardes de rocódromo para todas las edades.</p><img src="../assets/img/rocodromo-2.webp" width="1200" height="1600" alt="Una chica escalando en el rocódromo" loading="lazy"></li>
+<li class="ver"><h3>Salir al monte</h3><p>Club de montaña y rutas por Anaga.</p><img src="../assets/img/anaga.webp" width="1600" height="1200" alt="Grupo con mochilas leyendo un panel en Anaga" loading="lazy"></li>
+<li class="ver"><h3>Bailar</h3><p>En sala, frente al espejo y con música.</p><img src="../assets/img/baile.webp" width="1600" height="1166" alt="Clase de baile" loading="lazy"></li>
+<li class="ver"><h3>Coser</h3><p>Talleres de costura y manualidades.</p><img src="../assets/img/costura.webp" width="940" height="737" alt="Taller de costura en el club" loading="lazy"></li>
+<li class="ver"><h3>Ayudar</h3><p>Comedor social y arreglo de viviendas con Cooperación Internacional.</p><img src="../assets/img/pintar.webp" width="1600" height="738" alt="Voluntarias lijando una pared" loading="lazy"></li></ul></section>
+<section class="fam" id="familias"><img src="../assets/img/paella.webp" width="1599" height="899" alt="Paella del torneo de pádel familiar" loading="lazy"><div><h2>Las familias, dentro</h2><ul><li class="ver"><h3>Planes juntos</h3><p>Excursiones, torneo de pádel con paella, romería de mayo y comida de Navidad.</p></li><li class="ver"><h3>Formación para padres</h3><p>Conferencias, orientación familiar y cenas-coloquio.</p></li><li class="ver"><h3>Una junta de padres</h3><p>Marca los objetivos del club y recoge las sugerencias de todas las familias.</p></li></ul></div></section>
+<section class="agenda"><h2>Apúntalo</h2><p style="font-size:20px;margin-top:20px">El club confirma aquí el día exacto de cada plan.</p><ul><li class="ver"><span class="m">Febrero</span><h3>Convivencia de Carnaval</h3></li><li class="ver"><span class="m">Pronto</span><h3>Excursión a La Gomera</h3></li><li class="ver"><span class="m">Mayo</span><h3>Romería familiar</h3></li><li class="ver"><span class="m">Julio</span><h3>Convivencia de verano</h3></li></ul></section>
+<section class="nots" id="noticias"><h2>Lo último</h2><ul><li class="ver"><a role="link" aria-disabled="true"><img src="../assets/img/forestal.webp" width="1200" height="1600" alt="Tirolinas entre pinos en el Forestal Park" loading="lazy"><h3>Vuelta al club entre pinos</h3>21 de octubre de 2026</a></li><li class="ver"><a role="link" aria-disabled="true"><img src="../assets/img/galletas.webp" width="900" height="1600" alt="Bandejas de galletas recién hechas" loading="lazy"><h3>Aprendiendo a hacer cookies</h3>23 de enero de 2026</a></li><li class="ver"><a role="link" aria-disabled="true"><img src="../assets/img/castro-costa.webp" width="935" height="1279" alt="Costa de Rambla de Castro" loading="lazy"><h3>Rambla de Castro a pie</h3>25 de febrero de 2025</a></li></ul></section>
+<section class="cont" id="contacto"><h2>Llámanos</h2><address>C/ Campoamor, 1, 1.º<br>38006 Santa Cruz de Tenerife<br>Tranvía: parada Puente Zurita<br><a href="https://www.google.com/maps/search/?api=1&query=Club+Naira+Santa+Cruz+de+Tenerife">Cómo llegar</a></address><a class="tel" href="tel:+34922277296">922 277 296</a><div><a class="btn" role="link" aria-disabled="true">Escribir al club</a></div></section>
+</main>
+<footer class="pie"><div><img src="../assets/logo.png" width="491" height="158" alt="Club Naira" loading="lazy"></div>
+<div><h2>El club</h2><ul><li><a role="link" aria-disabled="true">Quiénes somos</a></li><li><a role="link" aria-disabled="true">Hazte socia</a></li><li><a role="link" aria-disabled="true">Amigos del Naira</a></li><li><a role="link" aria-disabled="true">Voluntariado</a></li></ul></div>
+<div><h2>Protección de menores</h2><ul><li><a role="link" aria-disabled="true">Normas del protocolo</a></li><li><a role="link" aria-disabled="true">Información para familias</a></li></ul></div>
+<div><h2>Síguenos</h2><ul><li><a href="https://www.instagram.com/clubnaira/">Instagram</a></li><li><a href="https://www.youtube.com/channel/UCD0sZXnOxrUATribGIhVNWA">YouTube</a></li><li><a href="http://www.facebook.com/pages/Club-Naira/289836827728963">Facebook</a></li></ul></div>
+<small>Propuesta de diseño, no es la web oficial. <a role="link" aria-disabled="true">Aviso legal</a> · <a role="link" aria-disabled="true">Privacidad</a> · <a role="link" aria-disabled="true">Cookies</a></small></footer>
+<script>
+const ds=[...document.querySelectorAll('.dia')],abre=d=>ds.forEach(x=>x.setAttribute('aria-expanded',x===d));
+ds.forEach(d=>{d.onclick=()=>abre(d);d.onpointerenter=e=>{if(e.pointerType==='mouse')abre(d)}});
+const hoy=new Date().getDay(),h=hoy&&ds.find(d=>d.dataset.d.includes(hoy));if(h){h.classList.add('es-hoy');abre(h)}
+</script>
+</body></html>

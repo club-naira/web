@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<link rel="icon" href="../assets/simbolo.png">
+<link rel="stylesheet" href="../assets/base.css">
+<script src="../assets/base.js"></script>
+<title>Propuesta A · El Teide del logo · Club Naira</title>
+<meta property="og:title" content="Propuesta A: El Teide del logo">
+<meta property="og:description" content="Nuestro símbolo, convertido en paisaje.">
+<meta property="og:image" content="https://naira-propuestas.vercel.app/assets/capturas/og-a.jpg">
+<meta property="og:type" content="website">
+<meta name="description" content="Propuesta de diseño A para la web del Club Naira.">
+<style>
+body{font-family:Gabarito,sans-serif}
+h1{font-size:clamp(35px,6.2vw,104px);font-weight:800;line-height:.95}
+h2{font-size:clamp(36px,5vw,76px);font-weight:800}
+h3{font-size:clamp(24px,2.2vw,32px);font-weight:700}
+.hero{background:var(--sol);position:relative;overflow:hidden;min-height:min(860px,calc(100svh - 84px));padding:clamp(36px,5vw,72px) var(--m)}
+.hero .txt{position:relative;z-index:1;max-width:min(66vw,1080px)}
+.hero p{font-size:clamp(19px,1.6vw,24px);max-width:25em;margin:28px 0}
+.monte{position:absolute;right:-13vw;bottom:-17vw;width:84vw;max-width:none;overflow:visible}
+.monte .cono{fill:var(--teja)}
+@media(prefers-reduced-motion:no-preference){.monte .cono,.monte .nieve{animation:sube 1.1s cubic-bezier(.16,1,.3,1) backwards}.monte .nieve{animation-delay:.18s}@keyframes sube{from{translate:0 60px}}}
+.sec{padding:var(--gap) var(--m) 0}
+.que{display:grid;grid-template-columns:1fr 1.15fr;gap:clamp(32px,6vw,104px);align-items:center}
+.que .disco{border-radius:50%;aspect-ratio:1;object-fit:cover;width:100%}
+.que p{margin-top:24px;font-size:20px;max-width:34em}
+.curso{margin-top:var(--gap);background:var(--indigo);color:#fff;padding:clamp(56px,7vw,104px) var(--m);display:grid;grid-template-columns:1.15fr 1fr;gap:clamp(32px,6vw,96px);align-items:center}
+.ops{display:flex;flex-wrap:wrap;gap:10px;margin:32px 0}
+.ops button{min-height:52px;padding:10px 22px;border-radius:99px;background:#43449a;font-weight:600;transition:background .2s,color .2s}
+.ops button:hover{background:#5354ad}.ops button[aria-pressed=true]{background:var(--sol);color:var(--indigo)}
+.curso :focus-visible{outline-color:#fff}
+.plan .cuando{font-size:clamp(30px,3.6vw,52px);font-weight:800;line-height:1.05;letter-spacing:-.02em;color:var(--sol)}
+.plan .que2{font-size:20px;margin-top:14px;max-width:30em}
+.curso .foto{width:100%;aspect-ratio:1;border-radius:50%;object-fit:cover}
+.curso .nota{margin-top:28px;max-width:32em}
+.hacer{display:grid;grid-template-columns:repeat(12,1fr);gap:clamp(32px,4vw,64px) clamp(16px,2vw,32px);margin-top:56px}
+.hacer li img{border-radius:50%;aspect-ratio:1;object-fit:cover;width:100%;transition:scale .5s cubic-bezier(.16,1,.3,1)}.hacer li:hover img{scale:1.03}
+.hacer h3{margin-top:22px}.hacer p{margin-top:6px;max-width:26em}
+.hacer li:nth-child(1){grid-column:1/6}.hacer li:nth-child(2){grid-column:6/10;align-self:end}.hacer li:nth-child(3){grid-column:10/13;align-self:end}
+.hacer li:nth-child(4){grid-column:1/4}.hacer li:nth-child(5){grid-column:4/8}.hacer li:nth-child(6){grid-column:8/13}
+.fam{margin-top:var(--gap);background:var(--cielo);padding:clamp(56px,7vw,104px) var(--m);display:grid;grid-template-columns:1fr 1fr;gap:clamp(32px,6vw,104px)}
+.fam .g>p{font-size:20px;margin:24px 0;max-width:30em}.fam ul{display:grid;gap:28px;align-content:center}.fam li p{margin-top:6px;max-width:32em}
+.nov{display:grid;grid-template-columns:1fr 1.5fr;gap:clamp(40px,6vw,104px)}
+.agenda{display:grid;gap:26px;margin-top:36px}.agenda b{display:block;font-size:26px;line-height:1.15}
+.nots{display:grid;grid-template-columns:1fr 1fr;gap:36px 28px;margin-top:36px}.nots a{text-decoration:none;display:block}.nots a:hover h3{text-decoration:underline;text-decoration-color:var(--sol);text-decoration-thickness:4px}
+.nots li:first-child{grid-column:1/-1;}.nots img{width:100%;border-radius:28px;object-fit:cover;aspect-ratio:4/3}.nots li:first-child img{aspect-ratio:2/1;object-position:50% 40%}.nots h3{margin-top:16px}
+.cont{margin-top:var(--gap);background:var(--sol);position:relative;overflow:hidden;padding:clamp(64px,8vw,120px) var(--m) clamp(180px,24vw,360px)}
+.cont .d{display:grid;grid-template-columns:1.2fr 1fr;gap:40px;position:relative;z-index:1}.cont .tel{font-size:clamp(40px,5vw,76px);font-weight:800;text-decoration:none;letter-spacing:-.02em;line-height:1.1;display:block}.cont .btn{margin-top:20px}
+.cont address{font-style:normal;font-size:20px}
+.cont .monte{right:auto;left:50%;translate:-50% 0;bottom:-51vw;width:96vw}
+@media(max-width:900px){.hero{min-height:0;padding-bottom:0}.hero .txt{max-width:none}.monte{position:static;width:128vw;margin:8px 0 -24vw -16vw}.que,.curso,.fam,.nov,.cont .d{grid-template-columns:1fr}.curso .foto{max-width:420px;margin:auto}
+.hacer li:nth-child(n){grid-column:span 6}.hacer li:nth-child(1),.hacer li:nth-child(6){grid-column:1/-1}.cont .monte{position:absolute;margin:0;width:150vw;bottom:-66vw}.cont{padding-bottom:58vw}.hacer h3{font-size:20px}}
+.agenda+img{margin-top:44px;border-radius:50%;aspect-ratio:1;object-fit:cover;width:min(100%,340px)}.previo{margin-top:16px}@media(min-width:600px) and (max-width:900px){.cont .d{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<a class="salto" href="#contenido">Saltar al contenido</a>
+<header class="cab"><a class="logo" href="#"><img src="../assets/logo.png" width="491" height="158" alt="Club Naira, asociación juvenil"></a>
+<nav aria-label="Principal"><a href="#club">El club</a><a href="#actividades">Actividades</a><a href="#familias">Familias</a><a href="#noticias">Noticias</a></nav>
+<a class="btn" href="#contacto">Pedir información</a><button class="menu" aria-label="Menú" aria-expanded="false"><svg width="26" height="20" viewBox="0 0 26 20" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M2 3h22M2 10h22M2 17h22"/></svg></button></header>
+<main id="contenido">
+<section class="hero"><div class="txt"><h1>Un club para crecer entre amigas</h1>
+<p>Club Naira es la asociación juvenil para niñas y chicas de Santa Cruz de Tenerife, de Primaria a la universidad.</p>
+<a class="btn" href="#curso">Ver el plan de su curso</a></div>
+<svg class="monte" viewBox="30 118 220 175" role="img" aria-label="El símbolo del Naira: el Teide con la nieve en forma de corazón y, dentro, una excursión del club mirando al mar"><defs><clipPath id="cz"><path d="M113 205L150 155C160 143 182 147 184 162C200 150 226 160 226 186C226 208 205 222 180 223C155 224 130 215 113 205Z"/></clipPath></defs><path class="cono" d="M140 126L236 240A126 126 0 0 1 44 240Z"/><g class="nieve"><g clip-path="url(#cz)"><rect x="100" y="140" width="140" height="90" fill="#fff"/><image href="../assets/img/castro-mar.webp" x="106" y="112" width="128" height="128" preserveAspectRatio="xMidYMid slice"/></g></g></svg>
+</section>
+<section class="sec que" id="club"><div class="ver"><img src="../assets/img/corro-monte.webp" width="1600" height="1200" alt="Familias del club sentadas en corro durante una excursión" class="disco" loading="lazy"></div>
+<div class="ver"><h2>Tiempo libre que les hace crecer</h2><p>Aquí hacen amigas, aprenden a organizarse el estudio, cocinan, escalan, salen al monte y ayudan a otras personas. Todo en un ambiente familiar y a su ritmo.</p><p>Somos una asociación juvenil sin ánimo de lucro, creada para ayudar a los padres en la educación de sus hijas. Está abierta a todas, sea cual sea su cultura o sus creencias.</p><p>La formación espiritual está confiada a la Prelatura del Opus Dei.</p></div></section>
+<section class="curso" id="curso"><div><h2>¿Qué curso hace tu hija?</h2>
+<div class="ops" role="group" aria-label="Elige curso"><button aria-pressed="true" data-i="0">Primaria</button><button aria-pressed="false" data-i="1">1.º y 2.º ESO</button><button aria-pressed="false" data-i="2">3.º ESO a Bachillerato</button><button aria-pressed="false" data-i="3">Universidad</button></div>
+<div class="plan" aria-live="polite"><p class="cuando">Viernes, de 18:00 a 20:00</p><p class="que2">Cocina, manualidades, baile y naturaleza, con sus monitoras.</p></div>
+<p class="nota"><b>Y para estudiar:</b> de lunes a jueves desde las 17:30, de 5.º de Primaria a Bachillerato, con monitoras que resuelven dudas.</p></div>
+<img src="../assets/img/costura.webp" width="940" height="737" alt="Taller de costura en el club" class="foto" loading="lazy" style="object-position:20% 50%"></section>
+<section class="sec" id="actividades"><h2>Lo que hacemos</h2><ul class="hacer">
+<li class="ver"><img src="../assets/img/rocodromo.webp" width="1200" height="1600" alt="Una niña escalando en el rocódromo" loading="lazy"><h3>Escalar</h3><p>En el rocódromo, de las más pequeñas a las mayores.</p></li>
+<li class="ver"><img src="../assets/img/anaga.webp" width="1600" height="1200" alt="Grupo con mochilas leyendo un panel en Anaga" loading="lazy"><h3>Salir al monte</h3><p>Club de montaña y rutas por Anaga.</p></li>
+<li class="ver"><img src="../assets/img/galletas.webp" width="900" height="1600" alt="Bandejas de galletas recién hechas" loading="lazy"><h3>Cocinar</h3><p>Cookies, pizzas y clases con chef.</p></li>
+<li class="ver"><img src="../assets/img/baile.webp" width="1600" height="1166" alt="Clase de baile frente al espejo" loading="lazy"><h3>Bailar</h3><p>En sala, frente al espejo.</p></li>
+<li class="ver"><img src="../assets/img/pintar.webp" width="1600" height="738" alt="Voluntarias lijando una pared" loading="lazy"><h3>Ayudar</h3><p>Comedor social y arreglo de viviendas.</p></li>
+<li class="ver"><img src="../assets/img/surf-corro.webp" width="1600" height="900" alt="Grupo en corro en la playa antes de hacer surf" loading="lazy"><h3>Viajar juntas</h3><p>Convivencias en Galicia, Fuerteventura o el Camino de Santiago.</p></li></ul></section>
+<section class="fam" id="familias"><div class="g ver"><h2>Los padres también son club</h2><p>El Naira nació de unos padres preocupados por el tiempo libre de sus hijas. Siguen en la junta, en las excursiones y en la cocina.</p><a class="btn" href="#contacto">Pedir información</a></div>
+<ul><li class="ver"><h3>Una preceptora para cada niña</h3><p>La orienta personalmente y habla con sus padres de forma periódica.</p></li><li class="ver"><h3>Planes en familia</h3><p>Excursiones, torneo de pádel, romería de mayo y comida de Navidad.</p></li><li class="ver"><h3>Formación para padres</h3><p>Conferencias, orientación familiar y cenas-coloquio.</p></li></ul></section>
+<section class="sec nov" id="noticias"><div><h2>Próximos planes</h2><p class="previo">El club confirma aquí el día exacto de cada uno.</p><ul class="agenda"><li class="ver"><b>Convivencia de Carnaval</b>Febrero</li><li class="ver"><b>Excursión familiar a La Gomera</b>Próximamente</li><li class="ver"><b>Romería familiar</b>Mayo</li><li class="ver"><b>Convivencia de verano</b>Julio</li></ul><img src="../assets/img/padel.webp" width="1600" height="1200" alt="Partido en el torneo de pádel familiar" loading="lazy"></div>
+<div><h2>Últimas noticias</h2><ul class="nots"><li class="ver"><a role="link" aria-disabled="true"><img src="../assets/img/forestal.webp" width="1200" height="1600" alt="Tirolinas entre pinos en el Forestal Park" loading="lazy"><h3>Vuelta al club entre pinos</h3>21 de octubre de 2026</a></li><li class="ver"><a role="link" aria-disabled="true"><img src="../assets/img/galletas-bandeja.webp" width="1600" height="900" alt="Bandeja de galletas antes de hornear" loading="lazy"><h3>Aprendiendo a hacer cookies</h3>23 de enero de 2026</a></li><li class="ver"><a role="link" aria-disabled="true"><img src="../assets/img/castro-costa.webp" width="935" height="1279" alt="Costa de Rambla de Castro" loading="lazy"><h3>Rambla de Castro a pie</h3>25 de febrero de 2025</a></li></ul></div></section>
+<section class="cont" id="contacto"><div class="d"><div><h2>Ven a conocernos</h2><a class="tel" href="tel:+34922277296">922 277 296</a><a class="btn" role="link" aria-disabled="true">Escribir al club</a></div><address>C/ Campoamor, 1, 1.º<br>38006 Santa Cruz de Tenerife<br>Tranvía: parada Puente Zurita<br><a href="https://www.google.com/maps/search/?api=1&query=Club+Naira+Santa+Cruz+de+Tenerife">Cómo llegar</a></address></div>
+<svg class="monte" viewBox="30 118 220 175" aria-hidden="true"><path class="cono" d="M140 126L236 240A126 126 0 0 1 44 240Z"/><path fill="#fff" d="M113 205L150 155C160 143 182 147 184 162C200 150 226 160 226 186C226 208 205 222 180 223C155 224 130 215 113 205Z"/></svg></section>
+</main>
+<footer class="pie"><div><img src="../assets/logo.png" width="491" height="158" alt="Club Naira" loading="lazy"></div>
+<div><h2>El club</h2><ul><li><a role="link" aria-disabled="true">Quiénes somos</a></li><li><a role="link" aria-disabled="true">Hazte socia</a></li><li><a role="link" aria-disabled="true">Amigos del Naira</a></li><li><a role="link" aria-disabled="true">Voluntariado</a></li></ul></div>
+<div><h2>Protección de menores</h2><ul><li><a role="link" aria-disabled="true">Normas del protocolo</a></li><li><a role="link" aria-disabled="true">Información para familias</a></li></ul></div>
+<div><h2>Síguenos</h2><ul><li><a href="https://www.instagram.com/clubnaira/">Instagram</a></li><li><a href="https://www.youtube.com/channel/UCD0sZXnOxrUATribGIhVNWA">YouTube</a></li><li><a href="http://www.facebook.com/pages/Club-Naira/289836827728963">Facebook</a></li></ul></div>
+<small>Propuesta de diseño, no es la web oficial. <a role="link" aria-disabled="true">Aviso legal</a> · <a role="link" aria-disabled="true">Privacidad</a> · <a role="link" aria-disabled="true">Cookies</a></small></footer>
+<script>
+const planes=[['Viernes, de 18:00 a 20:00','Cocina, manualidades, baile y naturaleza, con sus monitoras.','costura','Taller de costura en el club'],
+['Pregúntanos el horario de este curso','Talleres, rocódromo, escape room y convivencias de verano.','rocodromo-2','Una chica escalando en el rocódromo'],
+['Sábados, de 17:00 a 18:00','Un plan sorpresa cada sábado: moda, deporte, voluntariado…','voley','Vóley en la playa de Las Teresitas'],
+['Pregúntanos las próximas fechas','Cursos de moda, cinefórum, bioética y voluntariado.','pintar-2','Voluntarias arreglando una pared']];
+const bs=document.querySelectorAll('.ops button'),f=document.querySelector('.curso .foto');
+bs.forEach(b=>b.onclick=()=>{bs.forEach(x=>x.setAttribute('aria-pressed',x===b));const p=planes[b.dataset.i];
+document.querySelector('.cuando').textContent=p[0];document.querySelector('.que2').textContent=p[1];f.src=`../assets/img/${p[2]}.webp`;f.alt=p[3];f.style.objectPosition='50% 50%'});
+</script>
+</body></html>
