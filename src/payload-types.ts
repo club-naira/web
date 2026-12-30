@@ -263,7 +263,7 @@ export interface Actividad {
   _status?: ('draft' | 'published') | null;
 }
 /**
- * Solo PDF, hasta 4 MB. Borrar un documento es definitivo.
+ * Solo PDF, hasta 4 MB. Para cambiar un PDF, sube el nuevo como otro documento y elígelo en la página. Borrar un documento es definitivo.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "documentos".

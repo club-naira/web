@@ -234,16 +234,6 @@ test('una foto no se puede cambiar por otra, solo su texto', async () => {
 })
 
 describe('los documentos', () => {
-  test('no se cambia el PDF de varios a la vez', async () => {
-    const doc = await subirPdf()
-    const r = await pedirApi('PATCH', `/documentos?where[id][equals]=${doc.id}`, {
-      cookie: ana,
-      archivo: { datos: pdf(), nombre: 'otro.pdf', tipo: 'application/pdf' },
-    })
-    expect(r.estado).toBe(400)
-    expect(await enDisco('documentos')).toContain(doc.filename)
-  })
-
   test('llevan título, y nombre y tipo puestos por el servidor', async () => {
     const doc = await subirPdf('Autorización', 'Lista de niñas.html', 'text/html')
     expect(doc.titulo).toBe('Autorización')
@@ -251,18 +241,18 @@ describe('los documentos', () => {
     expect(doc.filename).toMatch(new RegExp(`${AL_AZAR.source}\\.pdf$`))
   })
 
-  test('al cambiar el PDF, el anterior desaparece', async () => {
+  test('el PDF no se puede cambiar por otro, solo el título', async () => {
     const doc = await subirPdf()
-    const r = await pedirApi('PATCH', `/documentos/${doc.id}`, {
-      cookie: ana,
-      archivo: { datos: pdf(), nombre: 'otro.pdf', tipo: 'application/pdf' },
-    })
-    expect(r.estado, JSON.stringify(r.cuerpo)).toBe(200)
-    expect(r.cuerpo.doc.filename).toMatch(AL_AZAR)
-    expect(r.cuerpo.doc.filename).not.toBe(doc.filename)
-    const ficheros = await enDisco('documentos')
-    expect(ficheros).toContain(r.cuerpo.doc.filename)
-    expect(ficheros).not.toContain(doc.filename)
+    const archivo = { datos: pdf(), nombre: 'otro.pdf', tipo: 'application/pdf' }
+    for (const ruta of [`/documentos/${doc.id}`, `/documentos?where[id][equals]=${doc.id}`]) {
+      const r = await pedirApi('PATCH', ruta, { cookie: ana, archivo })
+      expect(r.estado).toBe(400)
+      expect(r.cuerpo.errors[0].message).toContain('Sube el PDF nuevo como otro documento')
+    }
+    const datos = { titulo: 'Autorización 2027' }
+    const r = await pedirApi('PATCH', `/documentos/${doc.id}`, { cookie: ana, datos })
+    expect(r.cuerpo.doc).toMatchObject({ ...datos, filename: doc.filename })
+    expect(await enDisco('documentos')).toContain(doc.filename)
   })
 })
 

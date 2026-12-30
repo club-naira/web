@@ -19,7 +19,8 @@ export const Documentos: CollectionConfig = {
     group: 'Fotos y documentos',
     useAsTitle: 'titulo',
     defaultColumns: ['titulo', 'filename', 'createdAt'],
-    description: 'Solo PDF, hasta 4 MB. Borrar un documento es definitivo.',
+    description:
+      'Solo PDF, hasta 4 MB. Para cambiar un PDF, sube el nuevo como otro documento y elígelo en la página. Borrar un documento es definitivo.',
   },
   access: {
     create: conSesion,
@@ -42,6 +43,7 @@ export const Documentos: CollectionConfig = {
     mimeTypes: ['application/pdf'],
     crop: false,
     focalPoint: false,
+    hideRemoveFile: true,
     pasteURL: false,
   },
   fields: [

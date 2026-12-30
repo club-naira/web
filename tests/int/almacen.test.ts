@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs'
 import { setTimeout as pausa } from 'node:timers/promises'
 import type { Payload } from 'payload'
 import sharp from 'sharp'
-import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { resolverEntrada } from '@/acceso/entrar'
 import { crearCookieSesion } from '@/acceso/sesion'
@@ -118,7 +118,7 @@ test('si el almacén no la borra, la ficha se queda y se puede volver a intentar
   expect(guardados.size).toBe(0)
 })
 
-test('un documento se guarda como PDF, y al cambiarlo o borrarlo no queda el anterior', async () => {
+test('un documento se guarda como PDF, y se borra con la ficha', async () => {
   const archivo = { datos: pdf(), nombre: 'a.html', tipo: 'text/html' }
   const creado = await pedirApi('POST', '/documentos', {
     cookie: ana,
@@ -128,12 +128,13 @@ test('un documento se guarda como PDF, y al cambiarlo o borrarlo no queda el ant
   const { id, url } = creado.cuerpo.doc
   expect([...guardados].map(([u, { tipo }]) => [u, tipo])).toEqual([[url, 'application/pdf']])
   const cambiado = await pedirApi('PATCH', `/documentos/${id}`, { cookie: ana, archivo })
-  expect(cambiado.cuerpo.doc.url).not.toBe(url)
-  expect([...guardados.keys()]).toEqual([cambiado.cuerpo.doc.url])
+  expect(cambiado.estado).toBe(400)
+  expect([...guardados.keys()]).toEqual([url])
   expect((await pedirApi('DELETE', `/documentos/${id}`, { cookie: ana })).estado).toBe(200)
   expect(guardados.size).toBe(0)
 })
 
+const SIN_LIMPIAR = 'Puede haber ficheros sin ficha en el almacén'
 const intentarSubir = async () =>
   pedirApi('POST', '/fotos', { cookie: ana, archivo: { datos: await foto(1000, 1000) } })
 const cuantasFotos = async () => (await payload.count({ collection: 'fotos' })).totalDocs
@@ -157,24 +158,38 @@ test('si falla la base después de guardar los ficheros, tampoco quedan', async 
   expect(await cuantasFotos()).toBe(antes)
 })
 
-test('si no se borra el PDF anterior, se queda ese y no el nuevo', async () => {
-  const archivo = { datos: pdf(), nombre: 'a.pdf', tipo: 'application/pdf' }
-  const datos = { titulo: 'Autorización' }
-  const creado = await pedirApi('POST', '/documentos', { cookie: ana, datos, archivo })
-  const { id, url } = creado.cuerpo.doc
-  const ruta = `/documentos/${id}`
-  fallaAlBorrar = true
-  const borrar = vi.spyOn(payload.logger, 'error').mockImplementation(() => {
-    fallaAlBorrar = false
-  })
-  expect((await pedirApi('PATCH', ruta, { cookie: ana, archivo })).estado).toBe(500)
-  borrar.mockRestore()
-  expect([...guardados.keys()]).toEqual([url])
-  expect((await payload.findByID({ collection: 'documentos', id })).url).toBe(url)
+describe('si la base guarda la ficha pero su respuesta se pierde', () => {
+  const subirSinRespuesta = async () => {
+    const guardar = payload.db.commitTransaction
+    const espia = vi.spyOn(payload.db, 'commitTransaction').mockImplementationOnce(async (id) => {
+      await guardar.call(payload.db, id)
+      throw new Error('no')
+    })
+    const r = await intentarSubir()
+    espia.mockRestore()
+    expect(r.estado).toBe(500)
+    return (await payload.find({ collection: 'fotos', sort: '-id', limit: 1 })).docs[0]
+  }
 
-  const otra = await pedirApi('PATCH', ruta, { cookie: ana, archivo })
-  expect(otra.estado).toBe(200)
-  expect([...guardados.keys()]).toEqual([otra.cuerpo.doc.url])
+  test('la ficha conserva sus ficheros', async () => {
+    const antes = await cuantasFotos()
+    const doc = await subirSinRespuesta()
+    expect(await cuantasFotos()).toBe(antes + 1)
+    expect([...guardados.keys()].sort()).toEqual(
+      [urlFoto(doc, 'grande'), urlFoto(doc, 'pequena')].sort(),
+    )
+  })
+
+  test('y no se puede comprobar, no se borra nada y queda anotado', async () => {
+    const contar = vi.spyOn(payload.db, 'count').mockRejectedValueOnce(new Error('no'))
+    const anotar = vi.spyOn(payload.logger, 'error')
+    await subirSinRespuesta()
+    const mensajes = anotar.mock.calls.map(([apunte]) => (apunte as { msg?: string }).msg)
+    anotar.mockRestore()
+    contar.mockRestore()
+    expect(guardados.size).toBe(2)
+    expect(mensajes).toContain(SIN_LIMPIAR)
+  })
 })
 
 test('si tampoco se puede limpiar, queda anotado sin datos personales', async () => {
@@ -189,7 +204,7 @@ test('si tampoco se puede limpiar, queda anotado sin datos personales', async ()
   const apuntes = anotar.mock.calls.map(([apunte]) => apunte as unknown as Record<string, unknown>)
   anotar.mockRestore()
   expect(r.estado).toBe(500)
-  const apunte = apuntes.find(({ msg }) => msg === 'Han quedado ficheros sin ficha en el almacén')
+  const apunte = apuntes.find(({ msg }) => msg === SIN_LIMPIAR)
   expect(apunte?.ficheros).toMatch(/^[0-9a-f-]{36}\.webp [0-9a-f-]{36}-800x800\.webp$/)
   expect(JSON.stringify(apunte)).not.toMatch(/luc/i)
 })
