@@ -1,14 +1,19 @@
-import 'dotenv/config'
+import config from '@payload-config'
 import { getPayload, type Migration, type Payload } from 'payload'
 
 import { migrations } from '../../migrations'
-import { BASE_DE_PRUEBAS } from '../baseDePruebas'
+
+export async function vaciarBase(pool: Payload['db']['pool']): Promise<void> {
+  const { rows } = await pool.query('select current_database() as base')
+  if (rows[0].base !== 'naira_test') {
+    throw new Error(`Solo se vacía naira_test, no ${rows[0].base}`)
+  }
+  await pool.query('drop schema public cascade; create schema public')
+}
 
 export async function prepararPayload(): Promise<Payload> {
-  process.env.DATABASE_URL = BASE_DE_PRUEBAS
-  const { default: config } = await import('../../src/payload.config')
   const payload = await getPayload({ config })
-  await payload.db.pool.query('drop schema public cascade; create schema public')
+  await vaciarBase(payload.db.pool)
   await payload.db.migrate({ migrations: migrations as Migration[] })
   return payload
 }
