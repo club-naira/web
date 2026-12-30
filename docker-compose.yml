@@ -1,0 +1,22 @@
+name: naira
+
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: naira-db
+    environment:
+      POSTGRES_USER: naira
+      POSTGRES_PASSWORD: naira
+      POSTGRES_DB: naira
+    ports:
+      - '127.0.0.1:54329:5432'
+    volumes:
+      - datos:/var/lib/postgresql/data
+      - ./docker/crear-base-de-pruebas.sql:/docker-entrypoint-initdb.d/crear-base-de-pruebas.sql:ro
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'naira']
+      interval: 2s
+      retries: 30
+
+volumes:
+  datos:

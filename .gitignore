@@ -9,3 +9,9 @@ client_secret*.json
 propuestas/assets/img/
 propuestas/assets/capturas/
 propuestas/whatsapp/
+/media/
+/documentos/
+/test-results/
+/playwright-report/
+*.tsbuildinfo
+next-env.d.ts
