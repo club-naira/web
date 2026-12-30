@@ -1,7 +1,7 @@
 import type { CollectionConfig } from 'payload'
 
 import { conSesion, publicadoYFueraDeLaPapelera } from '@/acceso/reglas'
-import { camposDireccion, ponerDireccion } from '@/campos/direccion'
+import { camposDireccion, noEnBlanco, ponerDireccion } from '@/campos/direccion'
 import { campoFotos } from '@/campos/fotos'
 import { campoTexto } from '@/campos/texto'
 import { revalidarWeb } from '@/web/revalidar'
@@ -44,7 +44,13 @@ export const Noticias: CollectionConfig = {
     afterDelete: [revalidarWeb],
   },
   fields: [
-    { name: 'titulo', type: 'text', label: 'Título', required: true },
+    {
+      name: 'titulo',
+      type: 'text',
+      label: 'Título',
+      required: true,
+      validate: noEnBlanco('Escribe un título'),
+    },
     ...camposDireccion,
     {
       name: 'fecha',

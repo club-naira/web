@@ -1,7 +1,7 @@
 import type { Access, CollectionConfig, Where } from 'payload'
 
 import { conSesion } from '@/acceso/reglas'
-import { camposDireccion, ponerDireccion } from '@/campos/direccion'
+import { camposDireccion, noEnBlanco, ponerDireccion } from '@/campos/direccion'
 import { campoFotos } from '@/campos/fotos'
 import { campoTexto } from '@/campos/texto'
 import { OPCIONES_DE_GRUPO } from '@/campos/grupos'
@@ -44,7 +44,13 @@ export const Actividades: CollectionConfig = {
     afterDelete: [revalidarWeb],
   },
   fields: [
-    { name: 'nombre', type: 'text', label: 'Nombre', required: true },
+    {
+      name: 'nombre',
+      type: 'text',
+      label: 'Nombre',
+      required: true,
+      validate: noEnBlanco('Escribe un nombre'),
+    },
     ...camposDireccion,
     {
       name: 'grupos',

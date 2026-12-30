@@ -41,7 +41,6 @@ async function direccionLibre(
   id?: number | string,
 ) {
   const base = aDireccion(titulo) || coleccion
-  await esperarTurno(req, `direccion:${coleccion}`)
   const { docs } = await req.payload.find({
     collection: coleccion,
     where: { slug: { like: base } },
@@ -66,16 +65,30 @@ async function direccionLibre(
   return slug
 }
 
+export const noEnBlanco = (mensaje: string) => (valor: unknown) =>
+  Boolean(String(valor ?? '').trim()) || mensaje
+
 export const ponerDireccion =
   (fuente: 'titulo' | 'nombre'): CollectionBeforeChangeHook =>
   async ({ collection, data, operation, originalDoc, req }) => {
     const anterior = operation === 'update' ? originalDoc : undefined
     if (anterior?.publicada) return { ...data, slug: anterior.slug, publicada: true }
+    const coleccion = collection.slug as CollectionSlug
+    await esperarTurno(req, `direccion:${coleccion}`)
+    if (anterior) {
+      // `originalDoc` se leyó antes del turno: pueden haberlo publicado mientras tanto.
+      const actual = (await req.payload.db.findOne({
+        collection: coleccion,
+        where: { id: { equals: anterior.id } },
+        req,
+      })) as { slug?: string; publicada?: boolean } | null
+      if (actual?.publicada) return { ...data, slug: actual.slug, publicada: true }
+    }
     const titulo: string | undefined = data[fuente] ?? anterior?.[fuente]
     return {
       ...data,
       slug: titulo?.trim()
-        ? await direccionLibre(req, collection.slug as CollectionSlug, titulo, anterior?.id)
+        ? await direccionLibre(req, coleccion, titulo, anterior?.id)
         : null,
       publicada: data._status === 'published',
     }

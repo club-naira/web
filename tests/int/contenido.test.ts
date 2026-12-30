@@ -1,6 +1,6 @@
 import config from '@payload-config'
 import { handleEndpoints, type Payload } from 'payload'
-import { afterAll, beforeAll, describe, expect, test } from 'vitest'
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
 
 import { asegurarCuentaNaira, resolverEntrada } from '@/acceso/entrar'
 import { crearCookieSesion } from '@/acceso/sesion'
@@ -173,6 +173,58 @@ describe('la dirección', () => {
     })
     expect(r.cuerpo.errors, JSON.stringify(r.cuerpo)).toEqual([])
     expect(new Set(r.cuerpo.docs.map((d: { slug: string }) => d.slug)).size).toBe(3)
+  })
+
+  test('un borrador guardado mientras se publica por primera vez no descongela la dirección', async () => {
+    const { id } = await crear('noticias', {}, '?draft=true&autosave=true')
+    const ruta = `/noticias/${id}`
+    await cambiar(`${ruta}?draft=true`, { titulo: 'Primera', texto: texto('x') })
+    const esperando = (cuantas: number) =>
+      vi.waitFor(async () => {
+        const { rows } = await payload.db.pool.query(
+          "select 1 from pg_locks where locktype = 'advisory' and not granted",
+        )
+        expect(rows).toHaveLength(cuantas)
+      })
+    const turno = await payload.db.pool.connect()
+    let publicacion, guardado
+    try {
+      await turno.query("begin; select pg_advisory_xact_lock(hashtext('direccion:noticias'))")
+      publicacion = cambiar(ruta, { _status: 'published' })
+      await esperando(1)
+      guardado = cambiar(`${ruta}?draft=true&autosave=true`, { titulo: 'Segunda' })
+      await esperando(2)
+    } finally {
+      await turno.query('commit')
+      turno.release()
+    }
+    expect((await publicacion).slug).toBe('primera')
+    expect((await guardado).slug).toBe('primera')
+    expect((await cambiar(ruta, noticia('Tercera'))).slug).toBe('primera')
+  })
+
+  test('un título o un nombre en blanco no se publica', async () => {
+    const rechazadas = [
+      ['/noticias', noticia('   '), 'Escribe un título'],
+      [
+        '/actividades',
+        { nombre: ' ', grupos: ['primaria'], cuando: 'c', resumen: 'r', _status: 'published' },
+        'Escribe un nombre',
+      ],
+    ] as const
+    for (const [ruta, datos, mensaje] of rechazadas) {
+      const r = await pedirApi('POST', ruta, { cookie: ana, datos })
+      expect(r.estado, JSON.stringify(r.cuerpo)).toBe(400)
+      expect(JSON.stringify(r.cuerpo)).toContain(mensaje)
+    }
+  })
+
+  test('un título sin letras ni números también tiene dirección', async () => {
+    const slugs = []
+    for (const titulo of ['¡¡!!', '🎉🎉']) {
+      slugs.push((await crear('noticias', noticia(titulo))).slug)
+    }
+    expect(slugs).toEqual(['noticias', 'noticias-2'])
   })
 
   test('las actividades usan el nombre', async () => {
