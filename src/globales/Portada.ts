@@ -1,6 +1,7 @@
 import type { GlobalConfig } from 'payload'
 
 import { conSesion } from '@/acceso/reglas'
+import { campoFoto } from '@/campos/fotos'
 import { revalidarWeb } from '@/web/revalidar'
 
 export const Portada: GlobalConfig = {
@@ -12,7 +13,7 @@ export const Portada: GlobalConfig = {
   hooks: { afterChange: [revalidarWeb] },
   fields: [
     { name: 'frase', type: 'text', label: 'Frase', required: true },
-    { name: 'foto', type: 'upload', relationTo: 'fotos', label: 'Foto' },
+    campoFoto,
     {
       name: 'actividadDestacada',
       type: 'relationship',

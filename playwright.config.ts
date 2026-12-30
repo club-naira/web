@@ -10,6 +10,7 @@ Object.assign(process.env, entorno)
 
 export default defineConfig({
   testDir: './tests/e2e',
+  globalTeardown: './tests/limpiarArchivos.ts',
   forbidOnly: !!process.env.CI,
   workers: 1,
   reporter: 'list',

@@ -1,6 +1,12 @@
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+
 export const BASE_DE_PRUEBAS = 'postgres://naira:naira@127.0.0.1:54329/naira_test'
 
+export const ARCHIVOS_DE_PRUEBAS = path.join(tmpdir(), 'naira-pruebas')
+
 export const ENTORNO_DE_PRUEBAS = {
+  CARPETA_ARCHIVOS: ARCHIVOS_DE_PRUEBAS,
   DATABASE_URL: BASE_DE_PRUEBAS,
   URL_WEB: 'http://localhost:3000',
   PAYLOAD_SECRET: 'secreto-solo-para-pruebas',

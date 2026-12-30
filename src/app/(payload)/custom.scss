@@ -1,0 +1,46 @@
+.subir-fotos {
+  margin-bottom: 1rem;
+
+  &__ayuda,
+  &__resumen {
+    margin: 0.5rem 0 0;
+  }
+
+  &__lista {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+
+    li {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.25rem 1rem;
+      padding: 0.5rem 0;
+      border-bottom: 1px solid var(--theme-elevation-150);
+    }
+  }
+
+  &__nombre {
+    flex: 1 1 10rem;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+.espacio-usado {
+  margin-bottom: 1.5rem;
+
+  &__aviso {
+    margin-top: 0.5rem;
+    padding: 0.75rem 1rem;
+    border: 2px solid var(--theme-warning-500);
+  }
+}
+
+// Ese formulario sube el archivo sin reducir y no admite HEIC; aquí se usa «Añadir fotos».
+.collection-list--fotos .list-create-new-doc__create-new-button,
+.collection-list--fotos .no-results__actions,
+#card-fotos .card__actions {
+  display: none;
+}

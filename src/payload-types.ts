@@ -177,11 +177,19 @@ export interface Noticia {
   _status?: ('draft' | 'published') | null;
 }
 /**
+ * Borrar una foto es definitivo: desaparece de la web y de todas las fichas donde esté puesta.
+ *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "fotos".
  */
 export interface Foto {
   id: number;
+  /**
+   * Opcional. Describe la foto para quien no puede verla, sin nombres: «Un grupo de niñas pinta un mural». Si lo dejas vacío, se usa «Foto de» y el título.
+   */
+  alt?: string | null;
+  prefix?: string | null;
+  _objectKey?: string | null;
   updatedAt: string;
   createdAt: string;
   url?: string | null;
@@ -193,6 +201,16 @@ export interface Foto {
   height?: number | null;
   focalX?: number | null;
   focalY?: number | null;
+  sizes?: {
+    pequena?: {
+      url?: string | null;
+      width?: number | null;
+      height?: number | null;
+      mimeType?: string | null;
+      filesize?: number | null;
+      filename?: string | null;
+    };
+  };
 }
 /**
  * Campamentos, talleres, voluntariado, hora de estudio. Arrastra para ordenarlas.
@@ -245,11 +263,19 @@ export interface Actividad {
   _status?: ('draft' | 'published') | null;
 }
 /**
+ * Solo PDF, hasta 4 MB. Borrar un documento es definitivo.
+ *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "documentos".
  */
 export interface Documento {
   id: number;
+  /**
+   * Lo que se lee en la web para abrirlo.
+   */
+  titulo: string;
+  prefix?: string | null;
+  _objectKey?: string | null;
   updatedAt: string;
   createdAt: string;
   url?: string | null;
@@ -259,8 +285,6 @@ export interface Documento {
   filesize?: number | null;
   width?: number | null;
   height?: number | null;
-  focalX?: number | null;
-  focalY?: number | null;
 }
 /**
  * Las páginas fijas de la web. Se cambian, pero no se crean ni se borran.
@@ -344,14 +368,6 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'paginas';
         value: number | Pagina;
-      } | null)
-    | ({
-        relationTo: 'fotos';
-        value: number | Foto;
-      } | null)
-    | ({
-        relationTo: 'documentos';
-        value: number | Documento;
       } | null)
     | ({
         relationTo: 'personas';
@@ -456,6 +472,9 @@ export interface PaginasSelect<T extends boolean = true> {
  * via the `definition` "fotos_select".
  */
 export interface FotosSelect<T extends boolean = true> {
+  alt?: T;
+  prefix?: T;
+  _objectKey?: T;
   updatedAt?: T;
   createdAt?: T;
   url?: T;
@@ -467,12 +486,29 @@ export interface FotosSelect<T extends boolean = true> {
   height?: T;
   focalX?: T;
   focalY?: T;
+  sizes?:
+    | T
+    | {
+        pequena?:
+          | T
+          | {
+              url?: T;
+              width?: T;
+              height?: T;
+              mimeType?: T;
+              filesize?: T;
+              filename?: T;
+            };
+      };
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "documentos_select".
  */
 export interface DocumentosSelect<T extends boolean = true> {
+  titulo?: T;
+  prefix?: T;
+  _objectKey?: T;
   updatedAt?: T;
   createdAt?: T;
   url?: T;
@@ -482,8 +518,6 @@ export interface DocumentosSelect<T extends boolean = true> {
   filesize?: T;
   width?: T;
   height?: T;
-  focalX?: T;
-  focalY?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema

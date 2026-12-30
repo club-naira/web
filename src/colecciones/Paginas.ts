@@ -2,6 +2,7 @@ import type { CollectionConfig, Payload } from 'payload'
 
 import { conSesion, publicadoOConSesion } from '@/acceso/reglas'
 import { campoFotos } from '@/campos/fotos'
+import { sinBorrados } from '@/campos/sinBorrados'
 import { campoTexto } from '@/campos/texto'
 import { revalidarWeb } from '@/web/revalidar'
 
@@ -55,6 +56,7 @@ export const Paginas: CollectionConfig = {
       relationTo: 'documentos',
       hasMany: true,
       label: 'Documentos PDF',
+      hooks: { beforeValidate: [sinBorrados] },
     },
   ],
 }

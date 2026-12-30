@@ -9,6 +9,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     env: ENTORNO_DE_PRUEBAS,
+    globalSetup: './tests/limpiarArchivos.ts',
     include: ['tests/int/**/*.{int.spec,test}.ts'],
     fileParallelism: false,
     hookTimeout: 60_000,

@@ -1,11 +1,25 @@
 import type { UploadField } from 'payload'
 
-export const campoFotos = ({ max }: { max: number }): UploadField => ({
-  name: 'fotos',
+import { sinBorrados } from './sinBorrados'
+
+const comun = {
   type: 'upload',
   relationTo: 'fotos',
+  hooks: { beforeValidate: [sinBorrados] },
+} satisfies Partial<UploadField>
+
+const conSubida = {
+  allowCreate: false,
+  components: { beforeInput: ['/fotos/SubirFotos#SubirFotos'] },
+}
+
+export const campoFotos = ({ max }: { max: number }): UploadField => ({
+  ...comun,
+  name: 'fotos',
   hasMany: true,
   maxRows: max,
   label: 'Fotos',
-  admin: { description: `La primera es la portada. Como mucho ${max}.` },
+  admin: { ...conSubida, description: `La primera es la portada. Como mucho ${max}.` },
 })
+
+export const campoFoto: UploadField = { ...comun, name: 'foto', label: 'Foto', admin: conSubida }

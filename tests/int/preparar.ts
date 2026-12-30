@@ -21,15 +21,24 @@ export async function prepararPayload(): Promise<Payload> {
 type Peticion = {
   cookie?: string
   datos?: unknown
+  archivo?: { datos: Buffer; nombre?: string; tipo?: string }
   origen?: string | null
 }
 
 export async function pedirApi(
   metodo: string,
   ruta: string,
-  { cookie, datos, origen = process.env.URL_WEB }: Peticion = {},
+  { cookie, datos, archivo, origen = process.env.URL_WEB }: Peticion = {},
 ) {
-  const headers = new Headers({ 'Content-Type': 'application/json' })
+  const headers = new Headers()
+  let body: BodyInit | undefined = datos === undefined ? undefined : JSON.stringify(datos)
+  if (archivo) {
+    const { nombre = 'IMG_0001.jpg', tipo = 'image/jpeg' } = archivo
+    const formulario = new FormData()
+    formulario.append('_payload', JSON.stringify(datos ?? {}))
+    formulario.append('file', new Blob([new Uint8Array(archivo.datos)], { type: tipo }), nombre)
+    body = formulario
+  } else headers.set('Content-Type', 'application/json')
   if (cookie) headers.set('Cookie', cookie.split(';')[0])
   if (origen && metodo !== 'GET') headers.set('Origin', origen)
   const respuesta = await handleEndpoints({
@@ -37,7 +46,7 @@ export async function pedirApi(
     request: new Request(`${process.env.URL_WEB}/api${ruta}`, {
       method: metodo,
       headers,
-      body: datos === undefined ? undefined : JSON.stringify(datos),
+      body,
     }),
   })
   return { estado: respuesta.status, cabeceras: respuesta.headers, cuerpo: await respuesta.json() }

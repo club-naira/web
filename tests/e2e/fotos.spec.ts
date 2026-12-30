@@ -1,0 +1,237 @@
+import config from '@payload-config'
+import { expect, type Page, test } from '@playwright/test'
+import path from 'node:path'
+import { getPayload, type Payload } from 'payload'
+
+import type { Foto } from '../../src/payload-types'
+import { foto, fotoDeDoceMegas } from '../fixtures/imagenes'
+import { crearAna, entrarComo } from './entrarComo'
+
+const MOVIL = { width: 375, height: 812 }
+test.use({ viewport: MOVIL, hasTouch: true })
+
+const HEIC = path.join(import.meta.dirname, '../fixtures/foto.heic')
+const SUBIDA = /\/api\/fotos\?depth=0$/
+
+let payload: Payload
+
+test.beforeAll(async () => {
+  payload = await getPayload({ config })
+  await crearAna(payload)
+})
+
+test.afterAll(async () => {
+  await payload.delete({ collection: 'fotos', where: { id: { exists: true } } })
+})
+
+test.beforeEach(({ context }) => entrarComo(payload, context, 'ana@example.com'))
+
+const ANCHOS = [1000, 1010, 1020, 1030, 1040, 1050]
+const seis = () =>
+  Promise.all(
+    ANCHOS.map(async (ancho, i) => ({
+      name: `IMG_${i + 1}.jpg`,
+      mimeType: 'image/jpeg',
+      buffer: await foto(ancho, 900),
+    })),
+  )
+
+async function nuevaNoticia(page: Page) {
+  await page.goto('/panel/collections/noticias/create')
+  await expect(page).toHaveURL(/\/noticias\/\d+/)
+  await expect(page.getByRole('button', { name: 'Añadir fotos' })).toBeVisible()
+  return Number(page.url().match(/noticias\/(\d+)/)![1])
+}
+
+const elegir = (
+  page: Page,
+  archivos: Parameters<ReturnType<Page['locator']>['setInputFiles']>[0],
+) => page.locator('.subir-fotos input[type=file]').setInputFiles(archivos)
+
+const fila = (page: Page, nombre: string) =>
+  page.locator('.subir-fotos__lista li').filter({ hasText: nombre })
+
+const guardadas = async (id: number) => {
+  const { fotos } = await payload.findByID({ collection: 'noticias', id, draft: true, depth: 1 })
+  return (fotos ?? []) as Foto[]
+}
+const anchosGuardados = async (id: number) => (await guardadas(id)).map(({ width }) => width)
+
+const sinDesbordar = (page: Page) =>
+  page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
+
+test('seis fotos a la vez quedan en orden', async ({ page }) => {
+  const id = await nuevaNoticia(page)
+  let abiertas = 0
+  let maximo = 0
+  let n = 0
+  await page.route(SUBIDA, async (ruta) => {
+    const primera = n++ === 0
+    maximo = Math.max(maximo, ++abiertas)
+    await new Promise((listo) => setTimeout(listo, primera ? 1500 : 300))
+    const respuesta = await ruta.fetch()
+    abiertas--
+    await ruta.fulfill({ response: respuesta })
+  })
+  await elegir(page, await seis())
+  await expect(page.getByText('6 fotos subidas.')).toBeVisible({ timeout: 30_000 })
+  await expect.poll(() => anchosGuardados(id), { timeout: 15_000 }).toEqual(ANCHOS)
+  expect(maximo).toBe(3)
+  await expect(page.locator('#field-fotos .upload-relationship-details')).toHaveCount(6)
+  expect(await sinDesbordar(page)).toBe(true)
+})
+
+test('si falla una, quedan cinco y al reintentar entran las seis', async ({ page }) => {
+  const id = await nuevaNoticia(page)
+  let n = 0
+  await page.route(SUBIDA, (ruta) => (++n === 3 ? ruta.abort() : ruta.continue()))
+  await elegir(page, await seis())
+  await expect(page.getByText('5 fotos subidas. 1 foto sin subir.')).toBeVisible({
+    timeout: 30_000,
+  })
+  await expect(fila(page, 'IMG_3.jpg')).toContainText('No se ha podido subir')
+  await expect
+    .poll(() => anchosGuardados(id), { timeout: 15_000 })
+    .toEqual(ANCHOS.filter((_, i) => i !== 2))
+
+  const reintentar = page.getByRole('button', { name: 'Reintentar IMG_3.jpg' })
+  await reintentar.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByText('6 fotos subidas.')).toBeVisible()
+  await expect(reintentar).toHaveCount(0)
+  await expect.poll(() => anchosGuardados(id), { timeout: 15_000 }).toEqual(ANCHOS)
+})
+
+test('una de 12 MB y una HEIC se suben, y el conversor solo se carga con la HEIC', async ({
+  page,
+}) => {
+  test.setTimeout(90_000)
+  const grande = await fotoDeDoceMegas()
+  expect(grande.length).toBeGreaterThan(12_000_000)
+  expect(grande.length).toBeLessThan(25_000_000)
+
+  const conversor: string[] = []
+  page.on('response', async (respuesta) => {
+    if (!/^http.*\.js/.test(respuesta.url())) return
+    const cuerpo = await respuesta.text().catch(() => '')
+    if (cuerpo.includes('heif_context_alloc')) conversor.push(respuesta.url())
+  })
+  const pesos: number[] = []
+  page.on('requestfinished', async (peticion) => {
+    if (!SUBIDA.test(peticion.url())) return
+    pesos.push(Number((await peticion.allHeaders())['content-length']))
+  })
+
+  const id = await nuevaNoticia(page)
+  await elegir(page, [{ name: 'grande.jpg', mimeType: 'image/jpeg', buffer: grande }])
+  await expect(page.getByText('1 foto subida.')).toBeVisible({ timeout: 60_000 })
+  expect(conversor).toEqual([])
+
+  await elegir(page, HEIC)
+  await expect(fila(page, 'foto.heic')).toContainText('Subida', { timeout: 60_000 })
+  expect(conversor).toHaveLength(1)
+  await expect.poll(() => anchosGuardados(id), { timeout: 15_000 }).toEqual([2000, 1600])
+  expect((await guardadas(id)).map((f) => f.mimeType)).toEqual(['image/webp', 'image/webp'])
+
+  await expect.poll(() => pesos.length).toBe(2)
+  for (const peso of pesos) {
+    expect(peso).toBeGreaterThan(1_000)
+    expect(peso).toBeLessThan(4_500_000)
+  }
+})
+
+test('explica lo que no se puede subir, y no pasa de 40', async ({ page }) => {
+  const id = await nuevaNoticia(page)
+  await elegir(page, [
+    { name: 'enorme.jpg', mimeType: 'image/jpeg', buffer: Buffer.alloc(25_000_001) },
+    { name: 'carta.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') },
+  ])
+  await expect(fila(page, 'enorme.jpg')).toContainText('Esta foto pesa demasiado (máximo 25 MB)')
+  await expect(fila(page, 'carta.pdf')).toContainText('no se puede abrir como foto')
+  await expect(page.getByRole('button', { name: /Reintentar/ })).toHaveCount(0)
+
+  const [una] = await seis()
+  await elegir(
+    page,
+    Array.from({ length: 41 }, () => una),
+  )
+  await expect(page.getByText('la última que elegiste no se ha añadido')).toBeVisible()
+  await expect(page.locator('.subir-fotos__lista li')).toHaveCount(40)
+  await expect(page.getByText('40 fotos subidas.')).toBeVisible({ timeout: 60_000 })
+  await expect.poll(async () => (await guardadas(id)).length, { timeout: 15_000 }).toBe(40)
+})
+
+test('avisa antes de salir o publicar con fotos a medias', async ({ page }) => {
+  await nuevaNoticia(page)
+  let soltar = () => {}
+  const espera = new Promise<void>((listo) => (soltar = listo))
+  await page.route(SUBIDA, async (ruta) => {
+    await espera
+    await ruta.continue()
+  })
+  await elegir(page, (await seis()).slice(0, 1))
+  await expect(page.getByText('Espera a que terminen')).toBeVisible()
+
+  const avisos: string[] = []
+  page.on('dialog', (dialogo) => {
+    avisos.push(dialogo.type())
+    void dialogo.dismiss()
+  })
+  const url = page.url()
+  await page.locator('#action-save').click()
+  await page.locator('a[href="/panel"]').first().dispatchEvent('click')
+  expect(avisos).toEqual(['confirm', 'confirm'])
+  await page.close({ runBeforeUnload: true })
+  await expect.poll(() => avisos).toEqual(['confirm', 'confirm', 'beforeunload'])
+  expect(page.url()).toBe(url)
+
+  soltar()
+  await expect(page.getByText('1 foto subida.')).toBeVisible()
+})
+
+test('en Fotos se añaden varias con el teclado, y borrar avisa de que es definitivo', async ({
+  page,
+}) => {
+  await payload.delete({ collection: 'fotos', where: { id: { exists: true } } })
+  await page.goto('/panel/collections/fotos')
+  const boton = page.getByRole('button', { name: 'Añadir fotos' })
+  await boton.focus()
+  const [selector] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.keyboard.press('Enter'),
+  ])
+  await selector.setFiles((await seis()).slice(0, 2))
+  await expect(page.getByText('2 fotos subidas.')).toBeVisible()
+  await expect(page.locator('.collection-list--fotos tbody tr')).toHaveCount(2)
+  await expect(page.locator('.list-create-new-doc__create-new-button')).toBeHidden()
+  expect(await sinDesbordar(page)).toBe(true)
+
+  await page.locator('.collection-list--fotos tbody a').first().click()
+  await page.locator('.doc-controls__popup .popup-button').click()
+  await page.locator('#action-delete').click()
+  await expect(page.getByText('para siempre. No se puede recuperar')).toBeVisible()
+  await page.locator('#confirm-action').click()
+  await expect(page).toHaveURL(/\/fotos(\?|$)/)
+  await expect.poll(async () => (await payload.count({ collection: 'fotos' })).totalDocs).toBe(1)
+})
+
+test('en la portada se sube una sola y sustituye a la anterior', async ({ page }) => {
+  await page.goto('/panel/globals/portada')
+  await page.locator('#field-frase').fill('Hola')
+  const guardar = page.locator('#action-save')
+  for (const [i, una] of (await seis()).slice(0, 2).entries()) {
+    await elegir(page, [una])
+    await expect(page.getByText('1 foto subida.')).toBeVisible()
+    await expect(page.locator('#field-foto .upload-relationship-details')).toHaveCount(1)
+    await guardar.click()
+    await expect
+      .poll(async () => ((await payload.findGlobal({ slug: 'portada' })).foto as Foto)?.width)
+      .toBe(ANCHOS[i])
+  }
+})
+
+test('el inicio enseña el espacio usado', async ({ page }) => {
+  await page.goto('/panel')
+  await expect(page.getByText(/^Fotos y documentos: \d+ MB de 1\.000 MB$/)).toBeVisible()
+  expect(await sinDesbordar(page)).toBe(true)
+})

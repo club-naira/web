@@ -1,6 +1,7 @@
 import * as migration_20261230_105425_inicial from './20261230_105425_inicial';
 import * as migration_20261230_110550_acceso from './20261230_110550_acceso';
 import * as migration_20261230_112138_contenido from './20261230_112138_contenido';
+import * as migration_20261230_114416_subidas from './20261230_114416_subidas';
 
 export const migrations = [
   {
@@ -16,6 +17,11 @@ export const migrations = [
   {
     up: migration_20261230_112138_contenido.up,
     down: migration_20261230_112138_contenido.down,
-    name: '20261230_112138_contenido'
+    name: '20261230_112138_contenido',
+  },
+  {
+    up: migration_20261230_114416_subidas.up,
+    down: migration_20261230_114416_subidas.down,
+    name: '20261230_114416_subidas'
   },
 ];

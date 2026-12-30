@@ -7,6 +7,7 @@ import { crearCookieSesion } from '@/acceso/sesion'
 import { asegurarPaginas, PAGINAS } from '@/colecciones/Paginas'
 import { revalidarWeb } from '@/web/revalidar'
 
+import { pdf } from '../fixtures/imagenes'
 import { pedirApi, prepararPayload } from './preparar'
 
 let payload: Payload
@@ -82,7 +83,6 @@ beforeAll(async () => {
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
     'base64',
   )
-  const pdf = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n')
   foto = (
     await payload.create({
       collection: 'fotos',
@@ -92,8 +92,8 @@ beforeAll(async () => {
   ).id
   documento = await payload.create({
     collection: 'documentos',
-    data: {},
-    file: { data: pdf, mimetype: 'application/pdf', name: 'prueba.pdf', size: pdf.length },
+    data: { titulo: 'Prueba' },
+    file: { data: pdf(), mimetype: 'application/pdf', name: 'prueba.pdf', size: pdf().length },
   })
 })
 

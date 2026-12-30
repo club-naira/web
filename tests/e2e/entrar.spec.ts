@@ -1,32 +1,16 @@
 import config from '@payload-config'
-import { type BrowserContext, expect, test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 import { getPayload, type Payload } from 'payload'
 
 import { resolverEntrada } from '../../src/acceso/entrar'
-import { crearCookieSesion } from '../../src/acceso/sesion'
+import { crearAna, entrarComo } from './entrarComo'
 
 let payload: Payload
 
 test.beforeAll(async () => {
   payload = await getPayload({ config })
-  await payload.delete({ collection: 'personas', where: { email: { equals: 'ana@example.com' } } })
-  await payload.create({
-    collection: 'personas',
-    data: { nombre: 'Ana', email: 'ana@example.com' },
-  })
+  await crearAna(payload)
 })
-
-test.afterAll(async () => {
-  await payload.destroy()
-})
-
-async function entrarComo(context: BrowserContext, correo: string) {
-  const persona = await resolverEntrada(payload, { correo, verificado: true })
-  const [nombre, valor] = (await crearCookieSesion(payload, persona!)).split(';')[0].split('=')
-  await context.addCookies([
-    { name: nombre, value: valor, url: process.env.URL_WEB!, httpOnly: true, sameSite: 'Lax' },
-  ])
-}
 
 test('el botón lleva a Google con el retorno esperado', async ({ page }) => {
   let destino = ''
@@ -56,7 +40,7 @@ test('la cuenta del Naira ve el panel, añade a una persona y, al salir, se le v
   page,
   context,
 }) => {
-  await entrarComo(context, 'naira@example.com')
+  await entrarComo(payload, context, 'naira@example.com')
   await page.goto('/panel/collections/personas/create')
   await page.getByLabel('Nombre').fill('Berta')
   const correo = `berta${Date.now()}@example.com`
@@ -73,7 +57,7 @@ test('la cuenta del Naira ve el panel, añade a una persona y, al salir, se le v
 })
 
 test('una persona normal ve el panel sin «Personas»', async ({ page, context }) => {
-  await entrarComo(context, 'ana@example.com')
+  await entrarComo(payload, context, 'ana@example.com')
   await page.goto('/panel')
   await expect(page).toHaveURL(/\/panel$/)
   await expect(page.getByRole('link', { name: 'Entrar con Google' })).toHaveCount(0)
@@ -83,7 +67,7 @@ test('una persona normal ve el panel sin «Personas»', async ({ page, context }
 })
 
 test('«Nueva noticia» abre un borrador ya guardado', async ({ page, context }) => {
-  await entrarComo(context, 'ana@example.com')
+  await entrarComo(payload, context, 'ana@example.com')
   await page.goto('/panel/collections/noticias/create')
   await expect(page).toHaveURL(/\/noticias\/\d+/)
   await expect(page.locator('#field-titulo')).toBeVisible()

@@ -8,8 +8,12 @@ import { OrderedListFeatureClient as OrderedListFeatureClient_e70f5e05f09f93e00b
 import { UnorderedListFeatureClient as UnorderedListFeatureClient_e70f5e05f09f93e00b997edb1ef0c864 } from '@payloadcms/richtext-lexical/client'
 import { BoldFeatureClient as BoldFeatureClient_e70f5e05f09f93e00b997edb1ef0c864 } from '@payloadcms/richtext-lexical/client'
 import { ParagraphFeatureClient as ParagraphFeatureClient_e70f5e05f09f93e00b997edb1ef0c864 } from '@payloadcms/richtext-lexical/client'
+import { SubirFotos as SubirFotos_261e4c075ee17db98cf968e0feee9a69 } from '../../../fotos/SubirFotos'
+import { SubirFotosEnLista as SubirFotosEnLista_261e4c075ee17db98cf968e0feee9a69 } from '../../../fotos/SubirFotos'
+import { EspacioUsado as EspacioUsado_c7773b14828bd445f9b3c5234592b31c } from '../../../fotos/EspacioUsado'
 import { BotonGoogle as BotonGoogle_f6de6d9ecc5a7727fc100dbf44ec0f97 } from '../../../acceso/BotonGoogle'
 import { CollectionCards as CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1 } from '@payloadcms/next/rsc'
+import { VercelBlobClientUploadHandler as VercelBlobClientUploadHandler_16c82c5e25f430251a3e3ba57219ff4e } from '@payloadcms/storage-vercel-blob/client'
 
 /** @type import('payload').ImportMap */
 export const importMap = {
@@ -23,6 +27,10 @@ export const importMap = {
   "@payloadcms/richtext-lexical/client#UnorderedListFeatureClient": UnorderedListFeatureClient_e70f5e05f09f93e00b997edb1ef0c864,
   "@payloadcms/richtext-lexical/client#BoldFeatureClient": BoldFeatureClient_e70f5e05f09f93e00b997edb1ef0c864,
   "@payloadcms/richtext-lexical/client#ParagraphFeatureClient": ParagraphFeatureClient_e70f5e05f09f93e00b997edb1ef0c864,
+  "/fotos/SubirFotos#SubirFotos": SubirFotos_261e4c075ee17db98cf968e0feee9a69,
+  "/fotos/SubirFotos#SubirFotosEnLista": SubirFotosEnLista_261e4c075ee17db98cf968e0feee9a69,
+  "/fotos/EspacioUsado#EspacioUsado": EspacioUsado_c7773b14828bd445f9b3c5234592b31c,
   "/acceso/BotonGoogle#BotonGoogle": BotonGoogle_f6de6d9ecc5a7727fc100dbf44ec0f97,
-  "@payloadcms/next/rsc#CollectionCards": CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1
+  "@payloadcms/next/rsc#CollectionCards": CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1,
+  "@payloadcms/storage-vercel-blob/client#VercelBlobClientUploadHandler": VercelBlobClientUploadHandler_16c82c5e25f430251a3e3ba57219ff4e
 }

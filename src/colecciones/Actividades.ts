@@ -3,6 +3,7 @@ import type { Access, CollectionConfig, Where } from 'payload'
 import { conSesion } from '@/acceso/reglas'
 import { camposDireccion, noEnBlanco, ponerDireccion } from '@/campos/direccion'
 import { campoFotos } from '@/campos/fotos'
+import { sinBorrados } from '@/campos/sinBorrados'
 import { campoTexto } from '@/campos/texto'
 import { OPCIONES_DE_GRUPO } from '@/campos/grupos'
 import { revalidarWeb } from '@/web/revalidar'
@@ -70,7 +71,13 @@ export const Actividades: CollectionConfig = {
     { name: 'resumen', type: 'textarea', label: 'Resumen', required: true },
     campoTexto(),
     campoFotos({ max: 40 }),
-    { name: 'documento', type: 'upload', relationTo: 'documentos', label: 'Documento PDF' },
+    {
+      name: 'documento',
+      type: 'upload',
+      relationTo: 'documentos',
+      label: 'Documento PDF',
+      hooks: { beforeValidate: [sinBorrados] },
+    },
     {
       name: 'seOfrece',
       type: 'checkbox',
