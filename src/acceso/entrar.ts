@@ -23,11 +23,17 @@ export async function asegurarCuentaNaira(payload: Payload): Promise<void> {
   const email = process.env.PANEL_OWNER_EMAIL?.trim()
   if (!email) return
   const existe = () => resolverEntrada(payload, { correo: email, verificado: true })
-  if (await existe()) return
   try {
-    await payload.create({ collection: 'personas', data: { nombre: 'Club Naira', email } })
+    if (await existe()) return
+    try {
+      await payload.create({ collection: 'personas', data: { nombre: 'Club Naira', email } })
+    } catch (error) {
+      // Otro servidor que arranca a la vez puede haberla creado.
+      if (!(await existe())) throw error
+    }
   } catch (error) {
-    // Otro servidor que arranca a la vez puede haberla creado.
-    if (!(await existe())) throw error
+    payload.logger.error({ err: error, msg: 'No se pudo asegurar la cuenta del Naira' })
+    // Sin la causa: un fallo de arranque llega entero a la consola de Next.
+    throw new Error('No se pudo asegurar la cuenta del Naira')
   }
 }

@@ -2,8 +2,8 @@ import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 
 import { exportJWK, generateKeyPair, SignJWT } from 'jose'
-import type { Payload } from 'payload'
-import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
+import { defaultLoggerOptions, type Payload } from 'payload'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { GET as entrar } from '@/app/acceso/google/route'
 import { GET as volver } from '@/app/acceso/google/retorno/route'
@@ -208,16 +208,49 @@ describe('el retorno', () => {
     expect((await payload.count({ collection: 'personas' })).totalDocs).toBe(1)
   })
 
-  test('un id_token de otra entrada da 400 y el registro no lleva datos personales', async () => {
-    const registro = vi.spyOn(payload.logger, 'error').mockImplementation(() => {})
-    const { cookie, state } = ida()
-    idToken = await firmar({ nonce: 'de-otra-entrada' })
-    const respuesta = await volverDeGoogle(payload, retorno({ code: 'x', state }, cookie), google)
-    expect(respuesta.status).toBe(400)
-    expect(registro).toHaveBeenCalledOnce()
-    expect(typeof registro.mock.calls[0][0]).toBe('string')
-    expect(JSON.stringify(registro.mock.calls)).not.toContain('ana@example.com')
-    registro.mockRestore()
+  describe('si algo falla', () => {
+    let registrado: string
+
+    beforeEach(() => {
+      registrado = ''
+      vi.spyOn(defaultLoggerOptions, 'write').mockImplementation((texto: unknown) => {
+        registrado += String(texto)
+        return true
+      })
+    })
+
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
+    const comprobarFallo = async (respuesta: Response) => {
+      expect(respuesta.status).toBe(400)
+      expect(await respuesta.text()).toContain('No se ha podido entrar')
+      expect(respuesta.headers.getSetCookie()).toEqual([
+        expect.stringMatching(/^entrada-google=;.*Expires=Thu, 01 Jan 1970/),
+      ])
+      expect(registrado).toContain('Entrada con Google')
+      expect(registrado).not.toContain('ana@example.com')
+    }
+
+    test('un id_token de otra entrada da 400, sin datos personales en el registro', async () => {
+      const { cookie, state } = ida()
+      idToken = await firmar({ nonce: 'de-otra-entrada' })
+      await comprobarFallo(
+        await volverDeGoogle(payload, retorno({ code: 'x', state }, cookie), google),
+      )
+    })
+
+    test('un fallo de la base da 400, sin datos personales en el registro', async () => {
+      const { cookie, state, nonce } = ida()
+      idToken = await firmar({ nonce })
+      vi.spyOn(payload, 'find').mockRejectedValue(
+        new Error('Failed query: select 1\nparams: ana@example.com'),
+      )
+      await comprobarFallo(
+        await volverDeGoogle(payload, retorno({ code: 'x', state }, cookie), google),
+      )
+    })
   })
 
   test('quien cancela en Google vuelve a la entrada', async () => {

@@ -19,7 +19,7 @@ const COOKIE = 'entrada-google'
 
 function exigir(nombre: string): string {
   const valor = process.env[nombre]
-  if (!valor) throw new Error(`Falta ${nombre}`)
+  if (!valor) throw Object.assign(new Error(`Falta ${nombre}`), { code: nombre })
   return valor
 }
 
@@ -77,7 +77,9 @@ async function canjearCodigo(code: string, verificador: string, google: Google):
     }),
     signal: AbortSignal.timeout(10_000),
   })
-  if (!respuesta.ok) throw new Error(`Google respondió ${respuesta.status} al canjear el código`)
+  if (!respuesta.ok) {
+    throw Object.assign(new Error('Google no canjeó el código'), { status: respuesta.status })
+  }
   return (await respuesta.json()).id_token
 }
 
@@ -115,17 +117,13 @@ export async function volverDeGoogle(
   if (!state || !nonce || !verificador || searchParams.get('state') !== state) return fallo()
   if (searchParams.has('error')) return redirigir('/panel/login', borrada)
 
-  let cuenta
   try {
     const idToken = await canjearCodigo(searchParams.get('code') ?? '', verificador, google)
-    cuenta = await verificarIdToken(idToken, nonce, google)
+    const persona = await resolverEntrada(payload, await verificarIdToken(idToken, nonce, google))
+    if (!persona) return redirigir('/panel/login?error=sin-acceso', borrada)
+    return redirigir('/panel', borrada, await crearCookieSesion(payload, persona))
   } catch (error) {
-    // Solo el mensaje: los errores de jose llevan dentro el correo.
-    payload.logger.error(`Entrada con Google: ${error instanceof Error ? error.message : error}`)
+    payload.logger.error({ err: error, msg: 'Entrada con Google fallida' })
     return fallo()
   }
-
-  const persona = await resolverEntrada(payload, cuenta)
-  if (!persona) return redirigir('/panel/login?error=sin-acceso', borrada)
-  return redirigir('/panel', borrada, await crearCookieSesion(payload, persona))
 }

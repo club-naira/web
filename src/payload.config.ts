@@ -8,6 +8,7 @@ import { fileURLToPath } from 'url'
 
 import { asegurarCuentaNaira } from './acceso/entrar'
 import { Personas } from './colecciones/Personas'
+import { registro } from './registro'
 
 const dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -27,6 +28,7 @@ export default buildConfig({
   i18n: { supportedLanguages: { es }, fallbackLanguage: 'es' },
   graphQL: { disable: true },
   telemetry: false,
+  logger: registro,
   collections: [Personas],
   onInit: asegurarCuentaNaira,
   editor: lexicalEditor(),
