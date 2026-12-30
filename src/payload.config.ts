@@ -6,6 +6,7 @@ import { buildConfig } from 'payload'
 import sharp from 'sharp'
 import { fileURLToPath } from 'url'
 
+import { asegurarCuentaNaira } from './acceso/entrar'
 import { Personas } from './colecciones/Personas'
 
 const dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -16,6 +17,7 @@ export default buildConfig({
   admin: {
     user: Personas.slug,
     importMap: { baseDir: path.resolve(dirname) },
+    components: { beforeLogin: ['/acceso/BotonGoogle#BotonGoogle'] },
     meta: {
       title: 'Panel del Naira',
       titleSuffix: ' · Panel del Naira',
@@ -26,6 +28,7 @@ export default buildConfig({
   graphQL: { disable: true },
   telemetry: false,
   collections: [Personas],
+  onInit: asegurarCuentaNaira,
   editor: lexicalEditor(),
   secret: process.env.PAYLOAD_SECRET || '',
   typescript: { outputFile: path.resolve(dirname, 'payload-types.ts') },

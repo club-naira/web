@@ -121,8 +121,9 @@ export interface PersonaAuthOperations {
  */
 export interface Persona {
   id: number;
-  nombre?: string | null;
-  email?: string | null;
+  nombre: string;
+  email: string;
+  claveCorreo?: string | null;
   updatedAt: string;
   createdAt: string;
   collection: 'personas';
@@ -203,6 +204,7 @@ export interface PayloadMigration {
 export interface PersonasSelect<T extends boolean = true> {
   nombre?: T;
   email?: T;
+  claveCorreo?: T;
   updatedAt?: T;
   createdAt?: T;
 }

@@ -1,0 +1,33 @@
+import type { Payload } from 'payload'
+
+import type { Persona } from '@/payload-types'
+
+import { claveCorreo } from './cuenta'
+
+export async function resolverEntrada(
+  payload: Payload,
+  g: { correo: string; verificado: boolean },
+): Promise<Persona | null> {
+  if (g.verificado !== true) return null
+  const { docs } = await payload.find({
+    collection: 'personas',
+    where: { claveCorreo: { equals: claveCorreo(g.correo) } },
+    limit: 1,
+    depth: 0,
+    overrideAccess: true,
+  })
+  return docs[0] ?? null
+}
+
+export async function asegurarCuentaNaira(payload: Payload): Promise<void> {
+  const email = process.env.PANEL_OWNER_EMAIL?.trim()
+  if (!email) return
+  const existe = () => resolverEntrada(payload, { correo: email, verificado: true })
+  if (await existe()) return
+  try {
+    await payload.create({ collection: 'personas', data: { nombre: 'Club Naira', email } })
+  } catch (error) {
+    // Otro servidor que arranca a la vez puede haberla creado.
+    if (!(await existe())) throw error
+  }
+}

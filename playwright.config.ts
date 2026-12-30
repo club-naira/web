@@ -1,10 +1,12 @@
 import { defineConfig, devices } from '@playwright/test'
 import 'dotenv/config'
 
-import { BASE_DE_PRUEBAS } from './tests/baseDePruebas'
+import { ENTORNO_DE_PRUEBAS } from './tests/baseDePruebas'
 
 const puerto = process.env.E2E_PORT || '3100'
 const url = `http://localhost:${puerto}`
+const entorno = { ...ENTORNO_DE_PRUEBAS, URL_WEB: url }
+Object.assign(process.env, entorno)
 
 export default defineConfig({
   testDir: './tests/e2e',
@@ -17,7 +19,7 @@ export default defineConfig({
     command: `pnpm migrate && pnpm start --port ${puerto}`,
     url,
     reuseExistingServer: false,
-    env: { DATABASE_URL: BASE_DE_PRUEBAS, URL_WEB: url },
+    env: entorno,
     timeout: 120_000,
   },
 })
