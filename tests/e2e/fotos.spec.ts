@@ -25,6 +25,7 @@ test.afterAll(async () => {
 })
 
 test.beforeEach(({ context }) => entrarComo(payload, context, 'ana@example.com'))
+test.afterEach(({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }))
 
 const ANCHOS = [1000, 1010, 1020, 1030, 1040, 1050]
 const seis = () =>
@@ -79,6 +80,130 @@ test('seis fotos a la vez quedan en orden', async ({ page }) => {
   expect(maximo).toBe(3)
   await expect(page.locator('#field-fotos .upload-relationship-details')).toHaveCount(6)
   expect(await sinDesbordar(page)).toBe(true)
+})
+
+// Retiene en orden las respuestas de los autoguardados, ya hechos en el servidor.
+async function retenerAutoguardados(page: Page) {
+  const llegadas: { fotos: number[]; soltar: () => void }[] = []
+  let libre = false
+  await page.route(/\/api\/noticias\/\d+\?.*autosave=true/, async (ruta) => {
+    const cuerpo = ruta.request().postData() ?? ''
+    const fotos = JSON.parse(cuerpo.match(/"fotos":(\[.*?\])/)?.[1] ?? '[]')
+    const respuesta = await ruta.fetch()
+    await new Promise<void>((soltar) => {
+      llegadas.push({ fotos, soltar })
+      if (libre) soltar()
+    })
+    await ruta.fulfill({ response: respuesta })
+  })
+  const llegar = (n: number) =>
+    expect.poll(() => llegadas.length, { timeout: 15_000 }).toBeGreaterThanOrEqual(n)
+  const soltarTodas = () => {
+    libre = true
+    llegadas.forEach(({ soltar }) => soltar())
+  }
+  return { llegadas, llegar, soltarTodas }
+}
+
+const puestas = (page: Page) => page.locator('#field-fotos .upload-relationship-details')
+
+test.describe('con un autoguardado lento', () => {
+  test('las fotos que entran mientras tanto no se pierden, ni lo escrito', async ({ page }) => {
+    const id = await nuevaNoticia(page)
+    const { llegar, soltarTodas } = await retenerAutoguardados(page)
+    const titulo = page.locator('#field-titulo')
+    await titulo.fill('Excursión')
+    await llegar(1)
+    await elegir(page, (await seis()).slice(0, 2))
+    await expect(page.getByText('2 fotos subidas.')).toBeVisible()
+    await titulo.press('End')
+    await titulo.pressSequentially('!')
+    soltarTodas()
+    await page.waitForTimeout(500)
+    await expect(puestas(page)).toHaveCount(2)
+    await expect(titulo).toHaveValue('Excursión!')
+    await expect.poll(() => anchosGuardados(id), { timeout: 15_000 }).toEqual(ANCHOS.slice(0, 2))
+  })
+
+  test('si entran después de escribir, no se pierde lo escrito', async ({ page }) => {
+    const id = await nuevaNoticia(page)
+    const { llegar, soltarTodas } = await retenerAutoguardados(page)
+    const titulo = page.locator('#field-titulo')
+    await titulo.fill('Excursión')
+    await llegar(1)
+    await titulo.press('End')
+    await titulo.pressSequentially('!')
+    await elegir(page, (await seis()).slice(0, 1))
+    await expect(page.getByText('1 foto subida.')).toBeVisible()
+    soltarTodas()
+    await page.waitForTimeout(500)
+    await expect(titulo).toHaveValue('Excursión!')
+    await expect.poll(() => anchosGuardados(id), { timeout: 15_000 }).toEqual([ANCHOS[0]])
+    const guardada = await payload.findByID({ collection: 'noticias', id, draft: true })
+    expect(guardada.titulo).toBe('Excursión!')
+  })
+
+  test('si empieza justo después de que entren, siguen ahí', async ({ page }) => {
+    const id = await nuevaNoticia(page)
+    const { llegadas, llegar, soltarTodas } = await retenerAutoguardados(page)
+    await elegir(page, (await seis()).slice(0, 1))
+    await expect(page.getByText('1 foto subida.')).toBeVisible()
+    await llegar(1)
+    expect(llegadas[0].fotos).toHaveLength(1)
+    await page.locator('#field-titulo').fill('Excursión')
+    soltarTodas()
+    await expect.poll(() => anchosGuardados(id), { timeout: 15_000 }).toEqual([ANCHOS[0]])
+    await page.waitForTimeout(2000)
+    await expect(puestas(page)).toHaveCount(1)
+    expect(await anchosGuardados(id)).toEqual([ANCHOS[0]])
+  })
+
+  test('una foto quitada a propósito no vuelve', async ({ page }) => {
+    const id = await nuevaNoticia(page)
+    const { llegadas, llegar, soltarTodas } = await retenerAutoguardados(page)
+    await elegir(page, (await seis()).slice(0, 2))
+    await expect(page.getByText('2 fotos subidas.')).toBeVisible()
+    await llegar(1)
+    expect(llegadas[0].fotos).toHaveLength(2)
+    await page.locator('#field-fotos .icon--x').first().click()
+    await expect(puestas(page)).toHaveCount(1)
+    await page.locator('#field-titulo').fill('Excursión')
+    soltarTodas()
+    await page.waitForTimeout(2000)
+    await expect(puestas(page)).toHaveCount(1)
+    await expect.poll(() => anchosGuardados(id), { timeout: 15_000 }).toEqual([ANCHOS[1]])
+  })
+})
+
+test('al volver a lo publicado no reaparecen las fotos añadidas después', async ({ page }) => {
+  const id = await nuevaNoticia(page)
+  const texto = {
+    root: {
+      type: 'root',
+      format: '' as const,
+      indent: 0,
+      version: 1,
+      direction: null,
+      children: [
+        { type: 'paragraph', version: 1, children: [{ type: 'text', text: 'x', version: 1 }] },
+      ],
+    },
+  }
+  await payload.update({
+    collection: 'noticias',
+    id,
+    data: { titulo: 'Excursión', fecha: '2026-12-30', texto, _status: 'published' },
+  })
+  await page.reload()
+  await elegir(page, (await seis()).slice(0, 1))
+  await expect.poll(() => anchosGuardados(id), { timeout: 15_000 }).toEqual([ANCHOS[0]])
+  await expect(puestas(page)).toHaveCount(1)
+  await page.locator('#action-revert-to-published').click()
+  await page.locator('[id^=confirm-revert] #confirm-action').click()
+  await expect(puestas(page)).toHaveCount(0)
+  await page.waitForTimeout(2000)
+  await expect(puestas(page)).toHaveCount(0)
+  expect(await anchosGuardados(id)).toEqual([])
 })
 
 test('si falla una, quedan cinco y al reintentar entran las seis', async ({ page }) => {
@@ -158,6 +283,33 @@ test('explica lo que no se puede subir, y no pasa de 40', async ({ page }) => {
   await expect(page.getByText('la última que elegiste no se ha añadido')).toBeVisible()
   await expect(page.locator('.subir-fotos__lista li')).toHaveCount(40)
   await expect(page.getByText('40 fotos subidas.')).toBeVisible({ timeout: 60_000 })
+  await expect.poll(async () => (await guardadas(id)).length, { timeout: 15_000 }).toBe(40)
+})
+
+test('las que ya se han subido también cuentan para las 40', async ({ page }) => {
+  const id = await nuevaNoticia(page)
+  const previas = await Promise.all(
+    Array.from({ length: 38 }, async (_, i) => {
+      const data = await foto(100, 100)
+      const file = { data, mimetype: 'image/jpeg', name: `${i}.jpg`, size: data.length }
+      return (await payload.create({ collection: 'fotos', data: {}, file })).id
+    }),
+  )
+  await payload.update({ collection: 'noticias', id, data: { fotos: previas }, draft: true })
+  await page.reload()
+  let soltar = () => {}
+  const espera = new Promise<void>((listo) => (soltar = listo))
+  let n = 0
+  await page.route(SUBIDA, async (ruta) => {
+    if (n++) await espera
+    await ruta.continue()
+  })
+  const [una, otra, tercera] = await seis()
+  await elegir(page, [una, otra])
+  await expect(fila(page, 'IMG_1.jpg')).toContainText('Subida')
+  await elegir(page, [tercera])
+  await expect(page.getByText('la última que elegiste no se ha añadido')).toBeVisible()
+  soltar()
   await expect.poll(async () => (await guardadas(id)).length, { timeout: 15_000 }).toBe(40)
 })
 

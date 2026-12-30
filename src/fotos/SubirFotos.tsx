@@ -1,9 +1,16 @@
 'use client'
 
-import { Button, useConfig, useField, useForm, useListDrawerContext } from '@payloadcms/ui'
+import { Button, useConfig, useForm, useFormFields, useListDrawerContext } from '@payloadcms/ui'
 import { useRouter } from 'next/navigation'
 import type { UploadFieldClientProps } from 'payload'
-import { type ChangeEvent, type MouseEvent, useEffect, useRef, useState } from 'react'
+import {
+  type ChangeEvent,
+  type MouseEvent,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 
 import { intercalar } from './intercalar'
 import { FotoNoValida, reducirFoto } from './reducir'
@@ -72,6 +79,8 @@ function Subidor({ texto, multiple, caben, alSubir }: Props) {
   const cuantas = (...estados: Fila['estado'][]) =>
     filas.filter(({ estado }) => estados.includes(estado)).length
   const enMarcha = cuantas('espera', 'subiendo')
+  const huecos = () =>
+    Math.max(0, caben() - enMarcha - subidas.current.filter(({ entregada }) => !entregada).length)
 
   useEffect(() => {
     if (!enMarcha) return
@@ -145,7 +154,7 @@ function Subidor({ texto, multiple, caben, alSubir }: Props) {
     const elegidas = [...(evento.target.files ?? [])]
     evento.target.value = ''
     if (!elegidas.length) return
-    const sitio = Math.max(0, caben() - enMarcha)
+    const sitio = huecos()
     const fuera = elegidas.length - sitio
     setAviso(
       fuera > 0
@@ -168,7 +177,7 @@ function Subidor({ texto, multiple, caben, alSubir }: Props) {
   }
 
   function reintentar(evento: MouseEvent, fila: Fila) {
-    if (caben() - enMarcha < 1) {
+    if (!huecos()) {
       setAviso('No caben más fotos aquí. Quita alguna antes de reintentar.')
       return
     }
@@ -233,11 +242,49 @@ function Subidor({ texto, multiple, caben, alSubir }: Props) {
   )
 }
 
+const comoLista = (valor: unknown) => [valor ?? []].flat() as number[]
+
+// Si se escribe en otro campo, Payload deja que la respuesta de un autoguardado anterior pise este.
+// La última lista que dejó la persona se repone una sola vez, por si el servidor ha quitado una foto borrada.
+function useFotosPuestas(path: string) {
+  const { dispatchFields, getField, getFields, setModified } = useForm()
+  const campo = useFormFields(([campos]) => campos?.[path])
+  const anterior = useRef(campo)
+  const sinConfirmar = useRef<{ valor: unknown }>(null)
+
+  const poner = (valor: unknown) => {
+    // setValue desprotegería lo que se está escribiendo en los demás campos.
+    dispatchFields({
+      type: 'UPDATE_MANY',
+      formState: { [path]: { ...getField(path), value: valor, isModified: true } },
+    })
+    setModified(true)
+  }
+
+  useLayoutEffect(() => {
+    const antes = anterior.current
+    anterior.current = campo
+    const delServidor = campo?.initialValue !== antes?.initialValue || !campo?.isModified
+    if (!delServidor) {
+      if (campo?.value !== antes?.value) sinConfirmar.current = { valor: campo?.value }
+      return
+    }
+    if (campo?.value === antes?.value && campo?.initialValue === antes?.initialValue) return
+    const pendiente = sinConfirmar.current
+    sinConfirmar.current = null
+    if (!pendiente || comoLista(pendiente.valor).join() === comoLista(campo?.value).join()) return
+    // Al recargar la ficha o volver a lo publicado ningún campo queda marcado: ahí manda el servidor.
+    if (!Object.values(getFields()).some(({ isModified }) => isModified)) return
+    anterior.current = { ...campo, value: pendiente.valor }
+    poner(pendiente.valor)
+  })
+
+  return { puestas: () => comoLista(getField(path)?.value), poner }
+}
+
 export function SubirFotos({ field, path }: UploadFieldClientProps) {
-  const { setValue } = useField<number | number[]>({ path })
-  const { getField } = useForm()
+  const { puestas, poner } = useFotosPuestas(path)
   const { hasMany = false, maxRows = Infinity } = field
-  const puestas = () => (getField(path)?.value as number[] | undefined) ?? []
 
   return (
     <Subidor
@@ -245,7 +292,7 @@ export function SubirFotos({ field, path }: UploadFieldClientProps) {
       multiple={hasMany}
       caben={() => (hasMany ? maxRows - puestas().length : Infinity)}
       alSubir={(entregas) =>
-        setValue(
+        poner(
           hasMany
             ? entregas.reduce(
                 (lista, { orden, nuevas }) => intercalar(lista, orden, nuevas),

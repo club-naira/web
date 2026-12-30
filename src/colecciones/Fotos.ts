@@ -1,7 +1,13 @@
 import type { CollectionConfig } from 'payload'
 
 import { archivoPorEnlaceOConSesion, conSesion } from '@/acceso/reglas'
-import { borrarDelAlmacen, carpetaDeArchivos, recibirFoto } from '@/fotos/archivos'
+import {
+  borrarDelAlmacen,
+  carpetaDeArchivos,
+  enviarPequenaAntes,
+  limpiarEnviados,
+  recibirFoto,
+} from '@/fotos/archivos'
 import { revalidarWeb } from '@/web/revalidar'
 
 export const Fotos: CollectionConfig = {
@@ -29,7 +35,8 @@ export const Fotos: CollectionConfig = {
   hooks: {
     beforeOperation: [recibirFoto],
     beforeDelete: [borrarDelAlmacen],
-    afterChange: [revalidarWeb],
+    afterChange: [enviarPequenaAntes, revalidarWeb],
+    afterError: [limpiarEnviados],
     afterDelete: [revalidarWeb],
   },
   upload: {

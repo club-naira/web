@@ -2,7 +2,13 @@ import type { CollectionConfig } from 'payload'
 
 import { archivoPorEnlaceOConSesion, conSesion } from '@/acceso/reglas'
 import { noEnBlanco } from '@/campos/direccion'
-import { borrarDelAlmacen, carpetaDeArchivos, recibirPdf } from '@/fotos/archivos'
+import {
+  borrarDelAlmacen,
+  carpetaDeArchivos,
+  enviarPequenaAntes,
+  limpiarEnviados,
+  recibirPdf,
+} from '@/fotos/archivos'
 import { revalidarWeb } from '@/web/revalidar'
 
 export const Documentos: CollectionConfig = {
@@ -27,7 +33,8 @@ export const Documentos: CollectionConfig = {
   hooks: {
     beforeOperation: [recibirPdf],
     beforeDelete: [borrarDelAlmacen],
-    afterChange: [revalidarWeb],
+    afterChange: [enviarPequenaAntes, revalidarWeb],
+    afterError: [limpiarEnviados],
     afterDelete: [revalidarWeb],
   },
   upload: {

@@ -1,6 +1,7 @@
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { existsSync } from 'node:fs'
+import { setTimeout as pausa } from 'node:timers/promises'
 import type { Payload } from 'payload'
 import sharp from 'sharp'
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest'
@@ -22,6 +23,9 @@ vi.hoisted(() => {
 const BASE = 'https://prueba.public.blob.vercel-storage.com/'
 const guardados = new Map<string, { datos: Buffer; tipo?: string }>()
 let falla = false
+let fallaAlGuardar = 0
+let fallaAlBorrar = false
+let recibidos = 0
 let servidor: Server
 let payload: Payload
 let ana: string
@@ -33,12 +37,15 @@ beforeAll(async () => {
     const datos = Buffer.concat(trozos)
     const { pathname, searchParams } = new URL(peticion.url!, 'http://x')
     respuesta.setHeader('content-type', 'application/json')
-    if (falla) {
+    const guardando = pathname !== '/delete'
+    const turno = guardando ? ++recibidos : 0
+    if (guardando && fallaAlGuardar && turno !== fallaAlGuardar) await pausa(300)
+    if (falla || (guardando ? turno === fallaAlGuardar : fallaAlBorrar)) {
       respuesta.statusCode = 403
       return respuesta.end(JSON.stringify({ error: { code: 'forbidden', message: 'no' } }))
     }
-    if (pathname === '/delete') {
-      for (const url of JSON.parse(datos.toString()).urls) guardados.delete(url)
+    if (!guardando) {
+      for (const url of JSON.parse(datos.toString()).urls) guardados.delete(new URL(url, BASE).href)
       return respuesta.end('null')
     }
     const url = BASE + searchParams.get('pathname')
@@ -62,6 +69,9 @@ afterAll(() => servidor.close())
 
 beforeEach(() => {
   falla = false
+  fallaAlGuardar = 0
+  fallaAlBorrar = false
+  recibidos = 0
   guardados.clear()
 })
 
@@ -122,4 +132,64 @@ test('un documento se guarda como PDF, y al cambiarlo o borrarlo no queda el ant
   expect([...guardados.keys()]).toEqual([cambiado.cuerpo.doc.url])
   expect((await pedirApi('DELETE', `/documentos/${id}`, { cookie: ana })).estado).toBe(200)
   expect(guardados.size).toBe(0)
+})
+
+const intentarSubir = async () =>
+  pedirApi('POST', '/fotos', { cookie: ana, archivo: { datos: await foto(1000, 1000) } })
+const cuantasFotos = async () => (await payload.count({ collection: 'fotos' })).totalDocs
+
+test.each([1, 2])('si falla el envío %i de los dos, no queda ninguno', async (n) => {
+  const antes = await cuantasFotos()
+  fallaAlGuardar = n
+  expect((await intentarSubir()).estado).toBe(500)
+  await pausa(500)
+  expect([...guardados.keys()]).toEqual([])
+  expect(await cuantasFotos()).toBe(antes)
+})
+
+test('si falla la base después de guardar los ficheros, tampoco quedan', async () => {
+  const antes = await cuantasFotos()
+  const guardar = vi.spyOn(payload.db, 'commitTransaction').mockRejectedValueOnce(new Error('no'))
+  const r = await intentarSubir()
+  guardar.mockRestore()
+  expect(r.estado).toBe(500)
+  expect([...guardados.keys()]).toEqual([])
+  expect(await cuantasFotos()).toBe(antes)
+})
+
+test('si no se borra el PDF anterior, se queda ese y no el nuevo', async () => {
+  const archivo = { datos: pdf(), nombre: 'a.pdf', tipo: 'application/pdf' }
+  const datos = { titulo: 'Autorización' }
+  const creado = await pedirApi('POST', '/documentos', { cookie: ana, datos, archivo })
+  const { id, url } = creado.cuerpo.doc
+  const ruta = `/documentos/${id}`
+  fallaAlBorrar = true
+  const borrar = vi.spyOn(payload.logger, 'error').mockImplementation(() => {
+    fallaAlBorrar = false
+  })
+  expect((await pedirApi('PATCH', ruta, { cookie: ana, archivo })).estado).toBe(500)
+  borrar.mockRestore()
+  expect([...guardados.keys()]).toEqual([url])
+  expect((await payload.findByID({ collection: 'documentos', id })).url).toBe(url)
+
+  const otra = await pedirApi('PATCH', ruta, { cookie: ana, archivo })
+  expect(otra.estado).toBe(200)
+  expect([...guardados.keys()]).toEqual([otra.cuerpo.doc.url])
+})
+
+test('si tampoco se puede limpiar, queda anotado sin datos personales', async () => {
+  fallaAlGuardar = 2
+  fallaAlBorrar = true
+  const anotar = vi.spyOn(payload.logger, 'error')
+  const r = await pedirApi('POST', '/fotos', {
+    cookie: ana,
+    datos: { alt: 'Lucía' },
+    archivo: { datos: await foto(1000, 1000), nombre: 'Lucía.jpg' },
+  })
+  const apuntes = anotar.mock.calls.map(([apunte]) => apunte as unknown as Record<string, unknown>)
+  anotar.mockRestore()
+  expect(r.estado).toBe(500)
+  const apunte = apuntes.find(({ msg }) => msg === 'Han quedado ficheros sin ficha en el almacén')
+  expect(apunte?.ficheros).toMatch(/^[0-9a-f-]{36}\.webp [0-9a-f-]{36}-800x800\.webp$/)
+  expect(JSON.stringify(apunte)).not.toMatch(/luc/i)
 })

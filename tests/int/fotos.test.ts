@@ -220,7 +220,30 @@ describe('no se admite', () => {
   })
 })
 
+test('una foto no se puede cambiar por otra, solo su texto', async () => {
+  const doc = await subir(await foto(1000, 1000))
+  const archivo = { datos: await foto(900, 900) }
+  for (const ruta of [`/fotos/${doc.id}`, `/fotos?where[id][equals]=${doc.id}`]) {
+    const r = await pedirApi('PATCH', ruta, { cookie: ana, datos: { alt: 'Mural' }, archivo })
+    expect(r.estado).toBe(400)
+    expect(r.cuerpo.errors[0].message).toContain('Sube la nueva')
+  }
+  const r = await pedirApi('PATCH', `/fotos/${doc.id}`, { cookie: ana, datos: { alt: 'Mural' } })
+  expect(r.cuerpo.doc).toMatchObject({ alt: 'Mural', filename: doc.filename, width: 1000 })
+  await dosTamanos(doc)
+})
+
 describe('los documentos', () => {
+  test('no se cambia el PDF de varios a la vez', async () => {
+    const doc = await subirPdf()
+    const r = await pedirApi('PATCH', `/documentos?where[id][equals]=${doc.id}`, {
+      cookie: ana,
+      archivo: { datos: pdf(), nombre: 'otro.pdf', tipo: 'application/pdf' },
+    })
+    expect(r.estado).toBe(400)
+    expect(await enDisco('documentos')).toContain(doc.filename)
+  })
+
   test('llevan título, y nombre y tipo puestos por el servidor', async () => {
     const doc = await subirPdf('Autorización', 'Lista de niñas.html', 'text/html')
     expect(doc.titulo).toBe('Autorización')
