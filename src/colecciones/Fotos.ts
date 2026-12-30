@@ -8,7 +8,7 @@ import {
   limpiarEnviados,
   recibirFoto,
 } from '@/fotos/archivos'
-import { revalidarWeb } from '@/web/revalidar'
+import { revalidarAlEditar, revalidarWeb } from '@/web/revalidar'
 
 export const Fotos: CollectionConfig = {
   slug: 'fotos',
@@ -35,7 +35,7 @@ export const Fotos: CollectionConfig = {
   hooks: {
     beforeOperation: [recibirFoto],
     beforeDelete: [borrarDelAlmacen],
-    afterChange: [enviarPequenaAntes, revalidarWeb],
+    afterChange: [enviarPequenaAntes, revalidarAlEditar],
     afterError: [limpiarEnviados],
     afterDelete: [revalidarWeb],
   },

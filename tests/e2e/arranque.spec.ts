@@ -15,3 +15,10 @@ test('el panel está en /panel y en español', async ({ request }) => {
 test('/admin no existe', async ({ request }) => {
   expect((await request.get('/admin')).status()).toBe(404)
 })
+
+test('mientras la web no sea pública, los buscadores no entran', async ({ request }) => {
+  for (const ruta of ['/', '/noticias', '/panel', '/vista-previa']) {
+    expect((await request.get(ruta)).headers()['x-robots-tag'], ruta).toBe('noindex')
+  }
+  expect(await (await request.get('/robots.txt')).text()).toContain('Disallow: /\n')
+})

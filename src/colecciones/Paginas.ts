@@ -4,7 +4,8 @@ import { conSesion, publicadoOConSesion } from '@/acceso/reglas'
 import { campoFotos } from '@/campos/fotos'
 import { sinBorrados } from '@/campos/sinBorrados'
 import { campoTexto } from '@/campos/texto'
-import { revalidarWeb } from '@/web/revalidar'
+import { anotarBorrador, revalidarWeb } from '@/web/revalidar'
+import { vistaPrevia } from '@/web/vistaPrevia'
 
 export const PAGINAS = [
   { slug: 'quienes-somos', titulo: 'Quiénes somos' },
@@ -24,6 +25,7 @@ export const Paginas: CollectionConfig = {
   typescript: { interface: 'Pagina' },
   admin: {
     group: 'Páginas y datos',
+    preview: vistaPrevia('paginas'),
     useAsTitle: 'titulo',
     defaultColumns: ['titulo', '_status', 'updatedAt'],
     description: 'Las páginas fijas de la web. Se cambian, pero no se crean ni se borran.',
@@ -37,7 +39,7 @@ export const Paginas: CollectionConfig = {
   },
   versions: { maxPerDoc: 20, drafts: { autosave: true } },
   defaultSort: 'id',
-  hooks: { afterChange: [revalidarWeb] },
+  hooks: { beforeOperation: [anotarBorrador], afterChange: [revalidarWeb] },
   fields: [
     { name: 'titulo', type: 'text', label: 'Título', required: true },
     {

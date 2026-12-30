@@ -9,7 +9,7 @@ import {
   limpiarEnviados,
   recibirPdf,
 } from '@/fotos/archivos'
-import { revalidarWeb } from '@/web/revalidar'
+import { revalidarAlEditar, revalidarWeb } from '@/web/revalidar'
 
 export const Documentos: CollectionConfig = {
   slug: 'documentos',
@@ -34,7 +34,7 @@ export const Documentos: CollectionConfig = {
   hooks: {
     beforeOperation: [recibirPdf],
     beforeDelete: [borrarDelAlmacen],
-    afterChange: [enviarPequenaAntes, revalidarWeb],
+    afterChange: [enviarPequenaAntes, revalidarAlEditar],
     afterError: [limpiarEnviados],
     afterDelete: [revalidarWeb],
   },

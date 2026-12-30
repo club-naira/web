@@ -6,7 +6,8 @@ import { campoFotos } from '@/campos/fotos'
 import { sinBorrados } from '@/campos/sinBorrados'
 import { campoTexto } from '@/campos/texto'
 import { OPCIONES_DE_GRUPO } from '@/campos/grupos'
-import { revalidarWeb } from '@/web/revalidar'
+import { anotarBorrador, revalidarWeb } from '@/web/revalidar'
+import { vistaPrevia } from '@/web/vistaPrevia'
 
 const publicadaYQueSeOfrece: Access = ({ req }): true | Where =>
   req.user
@@ -25,6 +26,7 @@ export const Actividades: CollectionConfig = {
   typescript: { interface: 'Actividad' },
   admin: {
     group: 'La web',
+    preview: vistaPrevia('actividades'),
     useAsTitle: 'nombre',
     defaultColumns: ['nombre', 'cuando', 'seOfrece', '_status'],
     description: 'Campamentos, talleres, voluntariado, hora de estudio. Arrastra para ordenarlas.',
@@ -40,6 +42,7 @@ export const Actividades: CollectionConfig = {
   trash: true,
   orderable: true,
   hooks: {
+    beforeOperation: [anotarBorrador],
     beforeChange: [ponerDireccion('nombre')],
     afterChange: [revalidarWeb],
     afterDelete: [revalidarWeb],

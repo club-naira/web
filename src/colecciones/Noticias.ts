@@ -4,7 +4,8 @@ import { conSesion, publicadoYFueraDeLaPapelera } from '@/acceso/reglas'
 import { camposDireccion, noEnBlanco, ponerDireccion } from '@/campos/direccion'
 import { campoFotos } from '@/campos/fotos'
 import { campoTexto } from '@/campos/texto'
-import { revalidarWeb } from '@/web/revalidar'
+import { anotarBorrador, revalidarWeb } from '@/web/revalidar'
+import { vistaPrevia } from '@/web/vistaPrevia'
 
 const esVideoDeYouTube = (valor: string): boolean => {
   if (!URL.canParse(valor)) return false
@@ -24,6 +25,7 @@ export const Noticias: CollectionConfig = {
   typescript: { interface: 'Noticia' },
   admin: {
     group: 'La web',
+    preview: vistaPrevia('noticias'),
     useAsTitle: 'titulo',
     defaultColumns: ['titulo', 'fecha', '_status'],
     description: 'Lo que escribes se guarda solo. No se ve en la web hasta que pulses «Publicar».',
@@ -39,6 +41,7 @@ export const Noticias: CollectionConfig = {
   trash: true,
   defaultSort: '-fecha',
   hooks: {
+    beforeOperation: [anotarBorrador],
     beforeChange: [ponerDireccion('titulo')],
     afterChange: [revalidarWeb],
     afterDelete: [revalidarWeb],
