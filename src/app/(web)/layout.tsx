@@ -11,6 +11,9 @@ export const metadata: Metadata = {
   description: 'Web del Club Naira: noticias, actividades y horarios.',
 }
 
+// Una página generada mientras se retiraba algo puede guardarse después del aviso: caduca sola.
+export const revalidate = 3600
+
 const AL_PIE = ['proteccion-de-menores', 'aviso-legal', 'privacidad', 'cookies']
 
 export default async function Layout({ children }: { children: ReactNode }) {
