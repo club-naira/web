@@ -7,7 +7,15 @@ import sharp from 'sharp'
 import { fileURLToPath } from 'url'
 
 import { asegurarCuentaNaira } from './acceso/entrar'
+import { Actividades } from './colecciones/Actividades'
+import { Documentos } from './colecciones/Documentos'
+import { Fotos } from './colecciones/Fotos'
+import { Noticias } from './colecciones/Noticias'
+import { asegurarPaginas, Paginas } from './colecciones/Paginas'
 import { Personas } from './colecciones/Personas'
+import { DatosClub } from './globales/DatosClub'
+import { Horarios } from './globales/Horarios'
+import { Portada } from './globales/Portada'
 import { registro } from './registro'
 
 const dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -29,8 +37,12 @@ export default buildConfig({
   graphQL: { disable: true },
   telemetry: false,
   logger: registro,
-  collections: [Personas],
-  onInit: asegurarCuentaNaira,
+  collections: [Noticias, Actividades, Paginas, Fotos, Documentos, Personas],
+  globals: [Horarios, Portada, DatosClub],
+  onInit: async (payload) => {
+    await asegurarCuentaNaira(payload)
+    await asegurarPaginas(payload)
+  },
   editor: lexicalEditor(),
   secret: process.env.PAYLOAD_SECRET || '',
   typescript: { outputFile: path.resolve(dirname, 'payload-types.ts') },

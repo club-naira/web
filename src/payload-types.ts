@@ -67,6 +67,11 @@ export interface Config {
   };
   blocks: {};
   collections: {
+    noticias: Noticia;
+    actividades: Actividad;
+    paginas: Pagina;
+    fotos: Foto;
+    documentos: Documento;
     personas: Persona;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
@@ -75,6 +80,11 @@ export interface Config {
   };
   collectionsJoins: {};
   collectionsSelect: {
+    noticias: NoticiasSelect<false> | NoticiasSelect<true>;
+    actividades: ActividadesSelect<false> | ActividadesSelect<true>;
+    paginas: PaginasSelect<false> | PaginasSelect<true>;
+    fotos: FotosSelect<false> | FotosSelect<true>;
+    documentos: DocumentosSelect<false> | DocumentosSelect<true>;
     personas: PersonasSelect<false> | PersonasSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
@@ -85,8 +95,16 @@ export interface Config {
     defaultIDType: number;
   };
   fallbackLocale: null;
-  globals: {};
-  globalsSelect: {};
+  globals: {
+    horarios: Horario;
+    portada: Portada;
+    'datos-club': DatosClub;
+  };
+  globalsSelect: {
+    horarios: HorariosSelect<false> | HorariosSelect<true>;
+    portada: PortadaSelect<false> | PortadaSelect<true>;
+    'datos-club': DatosClubSelect<false> | DatosClubSelect<true>;
+  };
   locale: null;
   widgets: {
     collections: CollectionsWidget;
@@ -114,6 +132,169 @@ export interface PersonaAuthOperations {
     email: string;
     password: string;
   };
+}
+/**
+ * Lo que escribes se guarda solo. No se ve en la web hasta que pulses «Publicar».
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "noticias".
+ */
+export interface Noticia {
+  id: number;
+  titulo: string;
+  /**
+   * Se crea sola con el título. No cambia después de publicar.
+   */
+  slug?: string | null;
+  publicada?: boolean | null;
+  fecha: string;
+  texto: {
+    root: {
+      type: string;
+      children: {
+        type: any;
+        version: number;
+        [k: string]: unknown;
+      }[];
+      direction: ('ltr' | 'rtl') | null;
+      format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
+      indent: number;
+      version: number;
+    };
+    [k: string]: unknown;
+  };
+  /**
+   * La primera es la portada. Como mucho 40.
+   */
+  fotos?: (number | Foto)[] | null;
+  /**
+   * Pega el enlace del vídeo.
+   */
+  video?: string | null;
+  updatedAt: string;
+  createdAt: string;
+  deletedAt?: string | null;
+  _status?: ('draft' | 'published') | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "fotos".
+ */
+export interface Foto {
+  id: number;
+  updatedAt: string;
+  createdAt: string;
+  url?: string | null;
+  thumbnailURL?: string | null;
+  filename?: string | null;
+  mimeType?: string | null;
+  filesize?: number | null;
+  width?: number | null;
+  height?: number | null;
+  focalX?: number | null;
+  focalY?: number | null;
+}
+/**
+ * Campamentos, talleres, voluntariado, hora de estudio. Arrastra para ordenarlas.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "actividades".
+ */
+export interface Actividad {
+  id: number;
+  _order?: string | null;
+  nombre: string;
+  /**
+   * Se crea sola con el título. No cambia después de publicar.
+   */
+  slug?: string | null;
+  publicada?: boolean | null;
+  grupos: ('primaria' | '1-2-eso' | '3-eso-bachillerato' | 'universitarias')[];
+  /**
+   * Por ejemplo: «sábados de 12:00 a 14:00» o «del 1 al 10 de julio».
+   */
+  cuando: string;
+  resumen: string;
+  texto?: {
+    root: {
+      type: string;
+      children: {
+        type: any;
+        version: number;
+        [k: string]: unknown;
+      }[];
+      direction: ('ltr' | 'rtl') | null;
+      format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
+      indent: number;
+      version: number;
+    };
+    [k: string]: unknown;
+  } | null;
+  /**
+   * La primera es la portada. Como mucho 40.
+   */
+  fotos?: (number | Foto)[] | null;
+  documento?: (number | null) | Documento;
+  /**
+   * Si lo apagas deja de verse en la web, sin borrarse.
+   */
+  seOfrece?: boolean | null;
+  updatedAt: string;
+  createdAt: string;
+  deletedAt?: string | null;
+  _status?: ('draft' | 'published') | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "documentos".
+ */
+export interface Documento {
+  id: number;
+  updatedAt: string;
+  createdAt: string;
+  url?: string | null;
+  thumbnailURL?: string | null;
+  filename?: string | null;
+  mimeType?: string | null;
+  filesize?: number | null;
+  width?: number | null;
+  height?: number | null;
+  focalX?: number | null;
+  focalY?: number | null;
+}
+/**
+ * Las páginas fijas de la web. Se cambian, pero no se crean ni se borran.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "paginas".
+ */
+export interface Pagina {
+  id: number;
+  titulo: string;
+  slug?: string | null;
+  texto?: {
+    root: {
+      type: string;
+      children: {
+        type: any;
+        version: number;
+        [k: string]: unknown;
+      }[];
+      direction: ('ltr' | 'rtl') | null;
+      format: 'left' | 'start' | 'center' | 'right' | 'end' | 'justify' | '';
+      indent: number;
+      version: number;
+    };
+    [k: string]: unknown;
+  } | null;
+  /**
+   * La primera es la portada. Como mucho 40.
+   */
+  fotos?: (number | Foto)[] | null;
+  documentos?: (number | Documento)[] | null;
+  updatedAt: string;
+  createdAt: string;
+  _status?: ('draft' | 'published') | null;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -151,10 +332,31 @@ export interface PayloadKv {
  */
 export interface PayloadLockedDocument {
   id: number;
-  document?: {
-    relationTo: 'personas';
-    value: number | Persona;
-  } | null;
+  document?:
+    | ({
+        relationTo: 'noticias';
+        value: number | Noticia;
+      } | null)
+    | ({
+        relationTo: 'actividades';
+        value: number | Actividad;
+      } | null)
+    | ({
+        relationTo: 'paginas';
+        value: number | Pagina;
+      } | null)
+    | ({
+        relationTo: 'fotos';
+        value: number | Foto;
+      } | null)
+    | ({
+        relationTo: 'documentos';
+        value: number | Documento;
+      } | null)
+    | ({
+        relationTo: 'personas';
+        value: number | Persona;
+      } | null);
   globalSlug?: string | null;
   user: {
     relationTo: 'personas';
@@ -196,6 +398,92 @@ export interface PayloadMigration {
   batch?: number | null;
   updatedAt: string;
   createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "noticias_select".
+ */
+export interface NoticiasSelect<T extends boolean = true> {
+  titulo?: T;
+  slug?: T;
+  publicada?: T;
+  fecha?: T;
+  texto?: T;
+  fotos?: T;
+  video?: T;
+  updatedAt?: T;
+  createdAt?: T;
+  deletedAt?: T;
+  _status?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "actividades_select".
+ */
+export interface ActividadesSelect<T extends boolean = true> {
+  _order?: T;
+  nombre?: T;
+  slug?: T;
+  publicada?: T;
+  grupos?: T;
+  cuando?: T;
+  resumen?: T;
+  texto?: T;
+  fotos?: T;
+  documento?: T;
+  seOfrece?: T;
+  updatedAt?: T;
+  createdAt?: T;
+  deletedAt?: T;
+  _status?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "paginas_select".
+ */
+export interface PaginasSelect<T extends boolean = true> {
+  titulo?: T;
+  slug?: T;
+  texto?: T;
+  fotos?: T;
+  documentos?: T;
+  updatedAt?: T;
+  createdAt?: T;
+  _status?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "fotos_select".
+ */
+export interface FotosSelect<T extends boolean = true> {
+  updatedAt?: T;
+  createdAt?: T;
+  url?: T;
+  thumbnailURL?: T;
+  filename?: T;
+  mimeType?: T;
+  filesize?: T;
+  width?: T;
+  height?: T;
+  focalX?: T;
+  focalY?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "documentos_select".
+ */
+export interface DocumentosSelect<T extends boolean = true> {
+  updatedAt?: T;
+  createdAt?: T;
+  url?: T;
+  thumbnailURL?: T;
+  filename?: T;
+  mimeType?: T;
+  filesize?: T;
+  width?: T;
+  height?: T;
+  focalX?: T;
+  focalY?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -247,6 +535,121 @@ export interface PayloadMigrationsSelect<T extends boolean = true> {
   batch?: T;
   updatedAt?: T;
   createdAt?: T;
+}
+/**
+ * Una fila por grupo. Si un grupo no tiene horario, la web dirá «Pregúntanos».
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "horarios".
+ */
+export interface Horario {
+  id: number;
+  filas?:
+    | {
+        grupo: 'primaria' | '1-2-eso' | '3-eso-bachillerato' | 'universitarias';
+        /**
+         * Por ejemplo: «lunes y miércoles».
+         */
+        dias: string;
+        inicio: string;
+        fin: string;
+        nota?: string | null;
+        id?: string | null;
+      }[]
+    | null;
+  updatedAt?: string | null;
+  createdAt?: string | null;
+}
+/**
+ * Lo primero que se ve al entrar en la web.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "portada".
+ */
+export interface Portada {
+  id: number;
+  frase: string;
+  foto?: (number | null) | Foto;
+  actividadDestacada?: (number | null) | Actividad;
+  updatedAt?: string | null;
+  createdAt?: string | null;
+}
+/**
+ * Salen en la página de contacto.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "datos-club".
+ */
+export interface DatosClub {
+  id: number;
+  telefono: string;
+  direccion: string;
+  correo: string;
+  /**
+   * La dirección completa, que empiece por https://
+   */
+  mapa?: string | null;
+  /**
+   * La dirección completa, que empiece por https://
+   */
+  instagram?: string | null;
+  /**
+   * La dirección completa, que empiece por https://
+   */
+  facebook?: string | null;
+  /**
+   * La dirección completa, que empiece por https://
+   */
+  youtube?: string | null;
+  updatedAt?: string | null;
+  createdAt?: string | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "horarios_select".
+ */
+export interface HorariosSelect<T extends boolean = true> {
+  filas?:
+    | T
+    | {
+        grupo?: T;
+        dias?: T;
+        inicio?: T;
+        fin?: T;
+        nota?: T;
+        id?: T;
+      };
+  updatedAt?: T;
+  createdAt?: T;
+  globalType?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "portada_select".
+ */
+export interface PortadaSelect<T extends boolean = true> {
+  frase?: T;
+  foto?: T;
+  actividadDestacada?: T;
+  updatedAt?: T;
+  createdAt?: T;
+  globalType?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "datos-club_select".
+ */
+export interface DatosClubSelect<T extends boolean = true> {
+  telefono?: T;
+  direccion?: T;
+  correo?: T;
+  mapa?: T;
+  instagram?: T;
+  facebook?: T;
+  youtube?: T;
+  updatedAt?: T;
+  createdAt?: T;
+  globalType?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema

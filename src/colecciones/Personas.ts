@@ -8,6 +8,7 @@ export const Personas: CollectionConfig = {
   slug: 'personas',
   labels: { singular: 'Persona', plural: 'Personas' },
   admin: {
+    group: 'Cuentas',
     useAsTitle: 'nombre',
     hidden: ({ user }) => !esCuentaNaira(user),
   },

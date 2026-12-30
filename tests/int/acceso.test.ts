@@ -252,7 +252,7 @@ describe('la cuenta del Naira', () => {
     const vacia = await payload.find({ collection: 'personas', where: { id: { equals: 0 } } })
     const buscarAntes = vi.spyOn(payload, 'find').mockResolvedValueOnce(vacia)
     await payload.config.onInit!(payload)
-    expect(buscarAntes).toHaveBeenCalledTimes(2)
+    expect(buscarAntes.mock.calls.filter(([a]) => a.collection === 'personas')).toHaveLength(2)
     buscarAntes.mockRestore()
     expect(await payload.count({ collection: 'personas' })).toEqual(antes)
   })

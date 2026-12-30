@@ -1,0 +1,79 @@
+import type { Access, CollectionConfig, Where } from 'payload'
+
+import { conSesion } from '@/acceso/reglas'
+import { camposDireccion, ponerDireccion } from '@/campos/direccion'
+import { campoFotos } from '@/campos/fotos'
+import { campoTexto } from '@/campos/texto'
+import { OPCIONES_DE_GRUPO } from '@/campos/grupos'
+import { revalidarWeb } from '@/web/revalidar'
+
+const publicadaYQueSeOfrece: Access = ({ req }): true | Where =>
+  req.user
+    ? true
+    : {
+        and: [
+          { _status: { equals: 'published' } },
+          { deletedAt: { exists: false } },
+          { seOfrece: { equals: true } },
+        ],
+      }
+
+export const Actividades: CollectionConfig = {
+  slug: 'actividades',
+  labels: { singular: 'Actividad', plural: 'Actividades' },
+  typescript: { interface: 'Actividad' },
+  admin: {
+    group: 'La web',
+    useAsTitle: 'nombre',
+    defaultColumns: ['nombre', 'cuando', 'seOfrece', '_status'],
+    description: 'Campamentos, talleres, voluntariado, hora de estudio. Arrastra para ordenarlas.',
+  },
+  access: {
+    create: conSesion,
+    read: publicadaYQueSeOfrece,
+    readVersions: conSesion,
+    update: conSesion,
+    delete: conSesion,
+  },
+  versions: { maxPerDoc: 20, drafts: { autosave: true } },
+  trash: true,
+  orderable: true,
+  hooks: {
+    beforeChange: [ponerDireccion('nombre')],
+    afterChange: [revalidarWeb],
+    afterDelete: [revalidarWeb],
+  },
+  fields: [
+    { name: 'nombre', type: 'text', label: 'Nombre', required: true },
+    ...camposDireccion,
+    {
+      name: 'grupos',
+      type: 'select',
+      label: 'Para quién es',
+      hasMany: true,
+      required: true,
+      options: OPCIONES_DE_GRUPO,
+    },
+    {
+      name: 'cuando',
+      type: 'text',
+      label: 'Cuándo',
+      required: true,
+      admin: { description: 'Por ejemplo: «sábados de 12:00 a 14:00» o «del 1 al 10 de julio».' },
+    },
+    { name: 'resumen', type: 'textarea', label: 'Resumen', required: true },
+    campoTexto(),
+    campoFotos({ max: 40 }),
+    { name: 'documento', type: 'upload', relationTo: 'documentos', label: 'Documento PDF' },
+    {
+      name: 'seOfrece',
+      type: 'checkbox',
+      label: 'Se ofrece ahora',
+      defaultValue: true,
+      admin: {
+        position: 'sidebar',
+        description: 'Si lo apagas deja de verse en la web, sin borrarse.',
+      },
+    },
+  ],
+}

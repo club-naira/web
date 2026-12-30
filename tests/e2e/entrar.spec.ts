@@ -81,3 +81,10 @@ test('una persona normal ve el panel sin «Personas»', async ({ page, context }
   await page.goto('/panel/collections/personas')
   await expect(page.getByText('No se encontró nada')).toBeVisible()
 })
+
+test('«Nueva noticia» abre un borrador ya guardado', async ({ page, context }) => {
+  await entrarComo(context, 'ana@example.com')
+  await page.goto('/panel/collections/noticias/create')
+  await expect(page).toHaveURL(/\/noticias\/\d+/)
+  await expect(page.locator('#field-titulo')).toBeVisible()
+})
