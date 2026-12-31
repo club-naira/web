@@ -1,5 +1,6 @@
 'use client'
 
+import { unstable_isUnrecognizedActionError as esDeOtraVersion } from 'next/navigation'
 import {
   type ComponentProps,
   type FormEvent,
@@ -21,6 +22,10 @@ const AVISOS = {
     'Ahora mismo no podemos recibir más solicitudes. Lo que has escrito sigue aquí: vuelve a intentarlo dentro de una hora.',
   cerrado: 'Ahora mismo no se pueden enviar solicitudes desde la web.',
   fallo: 'No hemos podido enviar la solicitud. Lo que has escrito sigue aquí: vuelve a intentarlo.',
+  sinRespuesta:
+    'No sabemos si la solicitud ha llegado. Lo que has escrito sigue aquí. Envíala otra vez sin cambiar nada: si ya había llegado, no se guardará dos veces.',
+  desactualizado:
+    'La web se ha actualizado y este formulario ya no se puede enviar. Primero copia lo que has escrito. Después vuelve a cargar la página y rellénalo de nuevo.',
 }
 
 export function Formulario({ idEnvio, telefono }: { idEnvio: string; telefono?: ReactNode }) {
@@ -48,7 +53,9 @@ export function Formulario({ idEnvio, telefono }: { idEnvio: string; telefono?: 
     enCurso.current = true
     const datos = new FormData(evento.currentTarget)
     empezar(async () => {
-      const nuevo = await enviar(datos).catch((): Estado => ({ resultado: 'fallo' }))
+      const nuevo = await enviar(datos).catch((error): Estado => ({
+        resultado: esDeOtraVersion(error) ? 'desactualizado' : 'sinRespuesta',
+      }))
       enCurso.current = false
       setEstado((previo) => ({ ...nuevo, valores: previo.valores, idEnvio: previo.idEnvio }))
     })

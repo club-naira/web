@@ -240,6 +240,7 @@ conYSinJavaScript('si algo falla no se pierde lo escrito y se puede reintentar',
   await conLaTablaRota(async () => {
     await enviar(page).click()
     await expect(aviso(page)).toBeFocused()
+    await expect(aviso(page)).toContainText('No hemos podido enviar la solicitud')
     await expect(aviso(page)).toContainText(TELEFONO)
     await sigueEscrito(page)
   })
@@ -291,10 +292,38 @@ test('si se pierde la respuesta, reintentar no guarda otra', async ({ page }) =>
   })
   await enviar(page).click()
   await expect(aviso(page)).toBeFocused()
+  await expect(aviso(page)).toContainText('No sabemos si la solicitud ha llegado')
+  await expect(aviso(page)).toContainText('no se guardará dos veces')
+  await expect(aviso(page)).toContainText(TELEFONO)
   expect(await cuantas()).toBe(1)
   await sigueEscrito(page)
 
   await page.unroute(RUTA)
+  await enviar(page).click()
+  await expect(recibida(page)).toBeFocused()
+  expect(await cuantas()).toBe(1)
+})
+
+test('si la web se ha actualizado, pide volver a cargar la página', async ({ page }) => {
+  await page.goto(RUTA)
+  await rellenar(page)
+  await page.route(RUTA, async (ruta) => {
+    const headers = ruta.request().headers()
+    await ruta.continue({
+      headers: { ...headers, 'next-action': headers['next-action'].replace(/.{8}$/, '00000000') },
+    })
+  })
+  await enviar(page).click()
+  await expect(aviso(page)).toBeFocused()
+  await expect(aviso(page)).toContainText('La web se ha actualizado')
+  await expect(aviso(page)).toContainText('vuelve a cargar la página')
+  await expect(aviso(page)).toContainText(TELEFONO)
+  await sigueEscrito(page)
+  expect(await cuantas()).toBe(0)
+
+  await page.unroute(RUTA)
+  await page.reload()
+  await rellenar(page)
   await enviar(page).click()
   await expect(recibida(page)).toBeFocused()
   expect(await cuantas()).toBe(1)

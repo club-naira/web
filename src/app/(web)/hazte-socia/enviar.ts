@@ -15,7 +15,7 @@ import {
 } from '@/solicitudes/validar'
 
 export type Estado = {
-  resultado?: 'recibida' | 'limite' | 'cerrado' | 'fallo'
+  resultado?: 'recibida' | 'limite' | 'cerrado' | 'fallo' | 'sinRespuesta' | 'desactualizado'
   errores?: Record<string, string>
   valores?: Record<string, string>
   idEnvio?: string
