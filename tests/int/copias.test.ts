@@ -12,7 +12,7 @@ import { crearCookieSesion } from '@/acceso/sesion'
 import { GET } from '@/app/cron/diario/route'
 import { asegurarPaginas, PAGINAS } from '@/colecciones/Paginas'
 import { crearCopia, guardarCopia } from '@/copias/copiar'
-import { recuperarCopia } from '@/copias/recuperar'
+import { CopiaRechazada, recuperarCopia } from '@/copias/recuperar'
 import type { Persona } from '@/payload-types'
 import { guardarSolicitud } from '@/solicitudes/guardar'
 import {
@@ -621,6 +621,56 @@ describe('recuperar', () => {
     }
     expect(String(await recuperacion)).toContain('ya hay contenido en «noticias»')
     expect(await consulta('select titulo from noticias')).toEqual([{ titulo: 'A la vez' }])
+  })
+
+  describe('con la base y el código de versiones distintas', () => {
+    beforeEach(baseNueva)
+
+    const casos: [string, string, string][] = [
+      [
+        'falta un campo',
+        'alter table noticias drop column video',
+        'alter table noticias add column video varchar',
+      ],
+      [
+        'sobra un campo',
+        'alter table noticias add column nuevo varchar',
+        'alter table noticias drop column nuevo',
+      ],
+      [
+        'falta una tabla',
+        'create schema aparte; alter table portada set schema aparte',
+        'alter table aparte.portada set schema public; drop schema aparte',
+      ],
+      ['sobra una tabla', 'create table nueva (id int)', 'drop table nueva'],
+    ]
+
+    test.each(casos)('si %s, no recupera y dice qué hacer', async (_, alterar, deshacer) => {
+      await consulta(alterar)
+      try {
+        const habia = await volcar()
+        const error = await recuperarCopia(payload, original).catch((e) => e)
+        expect(error).toBeInstanceOf(CopiaRechazada)
+        expect(error.message).toContain('pnpm migrate')
+        expect(await volcar()).toEqual(habia)
+      } finally {
+        await consulta(deshacer)
+      }
+    })
+
+    test.each(casos)('si %s, no hace una copia que no serviría', async (_, alterar, deshacer) => {
+      await consulta(alterar)
+      try {
+        await expect(crearCopia(payload)).rejects.toMatchObject({ code: 'BASE_DESFASADA' })
+      } finally {
+        await consulta(deshacer)
+      }
+    })
+
+    test('al ponerla al día, se recupera', async () => {
+      await recuperarCopia(payload, original)
+      expect(await volcar()).toEqual(antes)
+    })
   })
 
   describe('una copia que no vale no toca nada', () => {

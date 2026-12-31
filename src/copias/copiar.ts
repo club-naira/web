@@ -1,4 +1,7 @@
+import { isDeepStrictEqual } from 'node:util'
+
 import { sql } from '@payloadcms/db-postgres'
+import { getTableConfig } from '@payloadcms/db-postgres/drizzle/pg-core'
 import { del, list, put } from '@vercel/blob'
 import type { Payload } from 'payload'
 
@@ -34,10 +37,39 @@ export function tablasDeLaCopia({ config, db }: Payload): string[] {
   })
 }
 
+export const columnasDe = ({ db }: Payload, tabla: string): string[] =>
+  getTableConfig(db.tables[tabla])
+    .columns.map(({ name }) => name)
+    .sort()
+
+export async function tablaDesfasada(
+  payload: Payload,
+  tx: Pick<Payload['db']['drizzle'], 'execute'>,
+): Promise<string | undefined> {
+  const { rows } = await tx.execute<{ tabla: string; columnas: string[] }>(
+    sql`select table_name as tabla, array_agg(column_name::text) as columnas
+      from information_schema.columns join information_schema.tables using (table_schema, table_name)
+      where table_schema = current_schema() and table_type = 'BASE TABLE' group by table_name`,
+  )
+  const reales = new Map(rows.map(({ tabla, columnas }) => [tabla, columnas.sort()]))
+  return (
+    tablasDeLaCopia(payload).find(
+      (tabla) => !isDeepStrictEqual(reales.get(tabla), columnasDe(payload, tabla)),
+    ) ?? [...reales.keys()].find((tabla) => !(tabla in payload.db.tables))
+  )
+}
+
+const fallo = (code: string, mensaje: string) => Object.assign(new Error(mensaje), { code })
+
 export async function crearCopia(payload: Payload): Promise<string> {
   const tablas: Record<string, Fila[]> = {}
   await payload.db.drizzle.transaction(
     async (tx) => {
+      const table = await tablaDesfasada(payload, tx)
+      if (table) {
+        const mensaje = `La tabla «${table}» no es la de esta versión: la copia no serviría`
+        throw Object.assign(fallo('BASE_DESFASADA', mensaje), { table })
+      }
       for (const tabla of tablasDeLaCopia(payload)) {
         const { rows } = await tx.execute<{ filas: Fila[] }>(
           sql`select coalesce(json_agg(t order by t.id), '[]') as filas from ${sql.identifier(tabla)} t`,
@@ -74,8 +106,6 @@ async function subirYRetirar(json: string, ahora: Date, token: string): Promise<
     .slice(0, -COPIAS)
   if (sobran.length) await del(sobran, { token })
 }
-
-const fallo = (code: string, mensaje: string) => Object.assign(new Error(mensaje), { code })
 
 export async function guardarCopia(json: string, ahora: Date): Promise<void> {
   const token = process.env.COPIAS_BLOB_TOKEN
