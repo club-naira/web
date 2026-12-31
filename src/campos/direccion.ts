@@ -24,8 +24,8 @@ const aDireccion = (texto: string) =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '')
 
-// Hasta el final de la transacción: quien publique a la vez espera y ve esta dirección.
-async function esperarTurno(req: PayloadRequest, clave: string) {
+// Hasta el final de la transacción: quien llegue a la vez espera y ve lo que se ha escrito.
+export async function esperarTurno(req: PayloadRequest, clave: string) {
   const id = await req.transactionID
   if (!id) return
   const db = req.payload.db as unknown as {

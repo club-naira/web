@@ -1,4 +1,12 @@
-import type { CollectionConfig, Field, PayloadHandler, TextField } from 'payload'
+import {
+  addDataAndFileToRequest,
+  type CollectionConfig,
+  docAccessOperation,
+  type Field,
+  Forbidden,
+  type PayloadHandler,
+  type TextField,
+} from 'payload'
 
 import { esCuentaNaira } from '@/acceso/cuenta'
 import { soloNaira } from '@/acceso/reglas'
@@ -6,6 +14,8 @@ import { descifrar } from '@/solicitudes/cifrar'
 import { ETIQUETAS } from '@/solicitudes/validar'
 
 const nadie = () => false
+// Los filtros van en la dirección de la página, que acaba en los registros de acceso.
+const sinFiltro = { disableListFilter: true }
 const fijo = { access: { update: nadie } }
 const soloDia = { pickerAppearance: 'dayOnly', displayFormat: 'dd/MM/yyyy' } as const
 const conHora = { pickerAppearance: 'dayAndTime', displayFormat: 'dd/MM/yyyy HH:mm' } as const
@@ -16,6 +26,7 @@ const texto = (name: keyof typeof ETIQUETAS, required = true): TextField => ({
   label: ETIQUETAS[name],
   required,
   ...fijo,
+  admin: sinFiltro,
 })
 
 const secreto = (
@@ -53,6 +64,21 @@ const verIban: PayloadHandler = async ({ payload, routeParams, user }) => {
   }
 }
 
+// El de Payload no mira el permiso de lectura: responde 200 o 404 según exista la solicitud.
+const permisos: PayloadHandler = async (req) => {
+  if (!esCuentaNaira(req.user)) throw new Forbidden(req.t)
+  await addDataAndFileToRequest(req)
+  const { id } = req.routeParams ?? {}
+  return Response.json(
+    await docAccessOperation({
+      id: id ? Number(id) : undefined,
+      collection: req.payload.collections.solicitudes,
+      data: req.data,
+      req,
+    }),
+  )
+}
+
 export const Solicitudes: CollectionConfig = {
   slug: 'solicitudes',
   labels: { singular: 'Solicitud', plural: 'Solicitudes' },
@@ -70,7 +96,10 @@ export const Solicitudes: CollectionConfig = {
   // Los bloqueos los puede leer cualquiera que entre en el panel.
   lockDocuments: false,
   defaultSort: '-createdAt',
-  endpoints: [{ path: '/:id/iban', method: 'get', handler: verIban }],
+  endpoints: [
+    { path: '/:id/iban', method: 'get', handler: verIban },
+    { path: '/access/:id?', method: 'post', handler: permisos },
+  ],
   fields: [
     {
       name: 'sinImagenes',
@@ -126,7 +155,7 @@ export const Solicitudes: CollectionConfig = {
         label: ETIQUETAS.fechaNacimiento,
         required: true,
         ...fijo,
-        admin: { date: soloDia },
+        admin: { date: soloDia, ...sinFiltro },
       },
       texto('correo', false),
       texto('direccion'),
@@ -145,6 +174,7 @@ export const Solicitudes: CollectionConfig = {
         label: 'Últimas cifras del IBAN',
         required: true,
         ...fijo,
+        admin: sinFiltro,
       },
       {
         name: 'verIban',
@@ -166,13 +196,14 @@ export const Solicitudes: CollectionConfig = {
           { label: 'No autoriza imágenes', value: 'no' },
         ],
         ...fijo,
-        admin: { components: { Cell: '/solicitudes/Avisos#CeldaImagenes' } },
+        admin: { components: { Cell: '/solicitudes/Avisos#CeldaImagenes' }, ...sinFiltro },
       },
       {
         name: 'informacion',
         type: 'checkbox',
         label: 'Quiere recibir información',
         ...fijo,
+        admin: sinFiltro,
       },
       {
         name: 'autorizaciones',
@@ -180,14 +211,21 @@ export const Solicitudes: CollectionConfig = {
         label: 'Lo que aceptó la familia',
         ...fijo,
         fields: [
-          { name: 'texto', type: 'textarea', label: 'Texto exacto', required: true, ...fijo },
+          {
+            name: 'texto',
+            type: 'textarea',
+            label: 'Texto exacto',
+            required: true,
+            ...fijo,
+            admin: sinFiltro,
+          },
           {
             name: 'fecha',
             type: 'date',
             label: 'Fecha',
             required: true,
             ...fijo,
-            admin: { date: conHora },
+            admin: { date: conHora, ...sinFiltro },
           },
         ],
       },

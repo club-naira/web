@@ -66,6 +66,14 @@
   }
 }
 
+// Lo que se busca va en la dirección de la página, y en Solicitudes serían nombres.
+.collection-list--solicitudes .search-bar {
+  .icon--search,
+  .search-filter {
+    display: none;
+  }
+}
+
 // Ese formulario sube el archivo sin reducir y no admite HEIC; aquí se usa «Añadir fotos».
 .collection-list--fotos .list-create-new-doc__create-new-button,
 .collection-list--fotos .no-results__actions,

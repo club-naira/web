@@ -115,6 +115,14 @@ const filas = async () =>
     unknown
   >[]
 
+async function sinTransacciones() {
+  expect(payload.db.sessions).toEqual({})
+  const { rows } = await payload.db.pool.query(
+    "select 1 from pg_stat_activity where datname = current_database() and state like 'idle in transaction%'",
+  )
+  expect(rows).toEqual([])
+}
+
 async function crear(idEnvio = crypto.randomUUID(), cambios?: Record<string, string | undefined>) {
   expect(await guardarSolicitud(payload, datosValidos(cambios), idEnvio)).toBe('guardada')
   return (await filas()).at(-1)!.id as number
@@ -286,17 +294,6 @@ describe('guardar', () => {
 
   test('el mismo idEnvio dos veces a la vez guarda una', async () => {
     const enviar = () => guardarSolicitud(payload, datosValidos(), 'doble-pulsacion')
-    const crearDeVerdad = payload.create.bind(payload)
-    let abrir = () => {}
-    const barrera = new Promise<void>((resolve) => (abrir = resolve))
-    let esperando = 0
-    vi.spyOn(payload, 'create').mockImplementation((async (
-      opciones: Parameters<typeof crearDeVerdad>[0],
-    ) => {
-      if (++esperando === 2) abrir()
-      await barrera
-      return crearDeVerdad(opciones)
-    }) as typeof payload.create)
     expect((await Promise.all([enviar(), enviar()])).sort()).toEqual(['guardada', 'repetida'])
     expect(await enviar()).toBe('repetida')
     expect(await filas()).toHaveLength(1)
@@ -319,6 +316,38 @@ describe('guardar', () => {
     expect(await filas()).toHaveLength(20)
     await poner((await filas())[0].id as number, 'created_at', new Date(Date.now() - 3_601_000))
     expect(await guardarSolicitud(payload, datosValidos(), 'envio-20')).toBe('guardada')
+  })
+
+  test('el límite aguanta más envíos a la vez que conexiones hay', async () => {
+    const enviar = (idEnvio: string) => guardarSolicitud(payload, datosValidos(), idEnvio)
+
+    const respuestas = await Promise.all(
+      Array.from({ length: 60 }, (_, i) => enviar(`a-la-vez-${i % 50}`)),
+    )
+    expect(await filas()).toHaveLength(20)
+    expect(respuestas.filter((respuesta) => respuesta === 'guardada')).toHaveLength(20)
+
+    await payload.db.pool.query(
+      'delete from solicitudes where id = (select min(id) from solicitudes)',
+    )
+    const ultimo = await Promise.all([enviar('ultimo'), enviar('ultimo'), enviar('ultimo')])
+    expect(ultimo.sort()).toEqual(['guardada', 'repetida', 'repetida'])
+    await sinTransacciones()
+  })
+
+  test('un fallo a la vez que otros envíos se deshace y no los estropea', async () => {
+    const mala = { ...datosValidos(), nombre: 'Inventada\u0000' }
+    const respuestas = await Promise.allSettled(
+      Array.from({ length: 24 }, (_, i) =>
+        guardarSolicitud(payload, i % 2 ? mala : datosValidos(), `mezcla-${i}`),
+      ),
+    )
+    respuestas.forEach((respuesta, i) =>
+      expect(respuesta).toMatchObject(i % 2 ? { status: 'rejected' } : { value: 'guardada' }),
+    )
+    expect(await filas()).toHaveLength(12)
+    await sinTransacciones()
+    sinDatos(escrito)
   })
 
   test('si falla la base, sale un error sin datos y sin causa', async () => {
@@ -350,6 +379,9 @@ describe('por la API', () => {
     ['GET', `/solicitudes/${id}`],
     ['GET', `/solicitudes/${id}/iban`],
     ['GET', '/solicitudes/999999/iban'],
+    ['POST', '/solicitudes/access'],
+    ['POST', `/solicitudes/access/${id}`, {}],
+    ['POST', '/solicitudes/access/999999', {}],
     ['PATCH', `/solicitudes/${id}`, { estado: 'tramitada' }],
     ['PATCH', '/solicitudes?where[id][exists]=true', { estado: 'tramitada' }],
     ['DELETE', `/solicitudes/${id}`],
@@ -368,6 +400,25 @@ describe('por la API', () => {
       expect(await filas()).toMatchObject([{ estado: 'nueva' }])
     },
   )
+
+  test('la cuenta del Naira sigue recibiendo sus permisos, como los da Payload', async () => {
+    const pedir = (ruta: string) =>
+      pedirApi('POST', `/solicitudes/access${ruta}`, { cookie: cookieNaira, datos: {} })
+    for (const ruta of ['', `/${id}`]) {
+      const { estado, cuerpo } = await pedir(ruta)
+      expect(estado).toBe(200)
+      expect(cuerpo).toMatchObject({
+        read: true,
+        update: true,
+        delete: true,
+        fields: { estado: { read: true, update: true }, nombre: { read: true } },
+      })
+      expect(cuerpo).not.toHaveProperty('create')
+      expect(cuerpo.fields.nombre).not.toHaveProperty('update')
+      sinDatos(JSON.stringify(cuerpo))
+    }
+    expect((await pedir('/999999')).estado).toBe(404)
+  })
 
   test('nadie crea por la API, ni la cuenta del Naira', async () => {
     const { nombre, estado } = (await payload.findByID({ collection: 'solicitudes', id }))!

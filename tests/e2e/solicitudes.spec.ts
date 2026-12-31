@@ -8,6 +8,7 @@ import { crearAna, entrarComo } from './entrarComo'
 test.use({ viewport: { width: 375, height: 812 }, hasTouch: true })
 
 const CIFRADO = /v1\.[\w-]{16}\./
+const CON_FILTRO = ['Estado', 'Tramitada el', 'Recibida el', 'Última modificación', 'ID']
 let payload: Payload
 let id: number
 
@@ -38,6 +39,31 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   await payload.delete({ collection: 'solicitudes', where: { id: { exists: true } } })
+})
+
+test('la lista se filtra por estado y se ordena por fecha, sin buscar por datos personales', async ({
+  context,
+  page,
+}) => {
+  await entrarComo(payload, context, 'naira@example.com')
+  await page.goto('/panel/collections/solicitudes')
+  const fila = page.getByRole('row', { name: /Inventada Apellidez/ })
+  await expect(fila).toBeVisible()
+  await expect(page.locator('.search-filter input')).toBeHidden()
+  await page.locator('#toggle-list-filters').click()
+  await page.getByRole('button', { name: 'Añadir filtro' }).click()
+  await page.locator('.condition__field .rs__control').click()
+  await expect(page.getByRole('option')).toHaveText(CON_FILTRO)
+  await page.getByRole('option', { name: 'Estado' }).click()
+  await page.locator('.condition__value .rs__control').click()
+  await page.getByRole('option', { name: 'Tramitada' }).click()
+  await expect(page).toHaveURL(/estado/)
+  await expect(fila).toBeHidden()
+
+  await page.goto('/panel/collections/solicitudes')
+  await page.locator('#heading-createdAt .sort-column__asc').click()
+  await expect(page).toHaveURL(/sort=createdAt/)
+  await expect(fila).toBeVisible()
 })
 
 test('la cuenta del Naira la encuentra, pide el IBAN y la marca como tramitada', async ({

@@ -1,4 +1,13 @@
-import type { Payload, Where } from 'payload'
+import {
+  commitTransaction,
+  createLocalReq,
+  initTransaction,
+  killTransaction,
+  type Payload,
+  type Where,
+} from 'payload'
+
+import { esperarTurno } from '@/campos/direccion'
 
 import { cifrar } from './cifrar'
 import type { DatosSolicitud } from './validar'
@@ -10,32 +19,33 @@ export async function guardarSolicitud(
   datos: DatosSolicitud,
   idEnvio: string,
 ): Promise<'guardada' | 'repetida' | 'limite'> {
-  const hay = async (where: Where) =>
-    (await payload.count({ collection: 'solicitudes', where })).totalDocs
-  const repetida = () => hay({ idEnvio: { equals: idEnvio } })
-
   try {
     const { iban, ...resto } = datos
     const ibanCifrado = cifrar(iban)
 
-    // shortcut: 20 por hora entre todas las familias y sin candado (dos a la vez pueden pasar por poco); si se llena de envíos falsos, limitar por origen.
-    const enUnaHora = await hay({
-      createdAt: { greater_than: new Date(Date.now() - 3_600_000).toISOString() },
-    })
-    // Después de contar: si la otra pulsación acaba de ocupar el último sitio, esta es repetida.
-    if (await repetida()) return 'repetida'
-    if (enUnaHora >= POR_HORA) return 'limite'
+    const req = await createLocalReq({}, payload)
+    const hay = async (where: Where) =>
+      (await payload.count({ collection: 'solicitudes', where, req })).totalDocs
 
+    await initTransaction(req)
     try {
+      await esperarTurno(req, 'solicitudes')
+      if (await hay({ idEnvio: { equals: idEnvio } })) return 'repetida'
+      // shortcut: 20 por hora entre todas las familias, sin mirar quién envía; si se llena de envíos falsos, limitar por origen.
+      const haceUnaHora = new Date(Date.now() - 3_600_000).toISOString()
+      if ((await hay({ createdAt: { greater_than: haceUnaHora } })) >= POR_HORA) return 'limite'
+
       await payload.create({
         collection: 'solicitudes',
         data: { ...resto, ibanCifrado, ibanFinal: iban.slice(-4), idEnvio, estado: 'nueva' },
         depth: 0,
+        req,
       })
+      await commitTransaction(req)
       return 'guardada'
-    } catch (error) {
-      if (await repetida()) return 'repetida'
-      throw error
+    } finally {
+      // Si ya se ha confirmado, no hace nada.
+      await killTransaction(req)
     }
   } catch (error) {
     payload.logger.error({ err: error, msg: 'No se pudo guardar la solicitud' })
