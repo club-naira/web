@@ -17,6 +17,12 @@ test('/admin no existe', async ({ request }) => {
   expect((await request.get('/admin')).status()).toBe(404)
 })
 
+test('la tarea diaria no responde a cualquiera', async ({ request }) => {
+  const respuesta = await request.get('/cron/diario')
+  expect(respuesta.status()).toBe(401)
+  expect(respuesta.headers()['cache-control']).toBe('no-store')
+})
+
 test('mientras la web no sea pública, los buscadores no entran', async ({ request }) => {
   for (const ruta of ['/', '/noticias', '/panel', '/vista-previa']) {
     expect((await request.get(ruta)).headers()['x-robots-tag'], ruta).toBe('noindex')

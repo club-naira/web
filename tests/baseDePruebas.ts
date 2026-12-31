@@ -14,6 +14,7 @@ export const ENTORNO_DE_PRUEBAS = {
   GOOGLE_CLIENT_ID: 'cliente-de-pruebas',
   GOOGLE_CLIENT_SECRET: 'clave-de-pruebas',
   CLAVE_IBAN: Buffer.alloc(32, 7).toString('base64'),
+  CRON_SECRET: 'secreto-del-cron-para-pruebas',
   GMAIL_APP_PASSWORD: '',
   BLOB_READ_WRITE_TOKEN: '',
   COPIAS_BLOB_TOKEN: '',

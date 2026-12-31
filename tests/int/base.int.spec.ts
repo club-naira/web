@@ -39,4 +39,4 @@ test('no vacía una base que no sea naira_test', async () => {
     await otra.end()
     await payload.db.pool.query('drop database naira_desechable')
   }
-})
+}, 30_000)

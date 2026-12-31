@@ -36,6 +36,8 @@ export async function limpiarSolicitudes(payload: Payload, ahora: Date): Promise
       payload.logger.error({ err: error, msg: 'Falló el borrado de solicitudes caducadas' })
       return { docs: [], errors: [error] }
     })
+  const ids = errors.flatMap(({ id }) => id ?? []).join(' ')
+  if (ids) payload.logger.error({ msg: 'No se pudieron borrar estas solicitudes', ids })
   // Sin la causa, que puede llevar datos.
   if (errors.length) throw new Error('No se pudieron borrar las solicitudes caducadas')
   return docs.length

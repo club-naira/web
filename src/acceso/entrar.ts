@@ -4,6 +4,8 @@ import type { Persona } from '@/payload-types'
 
 import { claveCorreo } from './cuenta'
 
+export const NOMBRE_NAIRA = 'Club Naira'
+
 export async function resolverEntrada(
   payload: Payload,
   g: { correo: string; verificado: boolean },
@@ -26,7 +28,7 @@ export async function asegurarCuentaNaira(payload: Payload): Promise<void> {
   try {
     if (await existe()) return
     try {
-      await payload.create({ collection: 'personas', data: { nombre: 'Club Naira', email } })
+      await payload.create({ collection: 'personas', data: { nombre: NOMBRE_NAIRA, email } })
     } catch (error) {
       // Otro servidor que arranca a la vez puede haberla creado.
       if (!(await existe())) throw error

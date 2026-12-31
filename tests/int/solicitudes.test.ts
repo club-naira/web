@@ -601,6 +601,7 @@ describe('limpiar', () => {
     )
     const error = await limpiarSolicitudes(payload, AHORA).catch((e) => e)
     expect(error.message).toBe('No se pudieron borrar las solicitudes caducadas')
+    expect(escrito).toContain(`"ids":"${id}"`)
     sinDatos(inspect(error, { depth: 9, showHidden: true }))
     sinDatos(escrito)
     expect(await filas()).toHaveLength(1)
