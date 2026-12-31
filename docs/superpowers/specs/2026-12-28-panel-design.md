@@ -119,6 +119,8 @@ Nombre y correo de Google. Añadir a alguien es escribir su correo; no se envía
 | Ver «Personas», añadir y quitar | Sí | No |
 | Ser eliminada o cambiar de correo | **No** | Por la cuenta del Naira |
 
+- **Cuenta de administración** (decidido el 01-01-2027): el correo de `PANEL_ADMIN_EMAIL` entra en el panel y tiene los mismos permisos que la cuenta del Naira, también para ver solicitudes e IBAN y gestionar personas. Donde este documento dice «solo la cuenta del Naira», se entiende también esta. Se crea sola al arrancar y tampoco se puede eliminar ni cambiar de correo desde el panel. Si cambia la variable, la cuenta anterior queda como una persona normal, que se puede quitar. Es opcional: sin la variable, todo funciona igual que antes.
+- Si falla la copia semanal o la limpieza diaria, se avisa por correo a la cuenta de administración, sin datos personales. Los avisos de solicitudes nuevas siguen yendo solo a la cuenta del Naira.
 - La cuenta del Naira se reconoce porque su correo coincide con `PANEL_OWNER_EMAIL`. No hay campo de rol que alguien pueda cambiarse. Si falta en la base de datos, se crea sola al arrancar.
 - Todas las reglas se imponen en el servidor, no solo escondiendo botones.
 - Sin contraseñas (`disableLocalStrategy`). Solo entran correos que Google da por verificados y que están en «Personas»; nadie se registra solo. Quien no esté ve: «Esta cuenta no tiene acceso. Pídelo al club».
