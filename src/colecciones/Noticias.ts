@@ -4,6 +4,7 @@ import { conSesion, publicadoYFueraDeLaPapelera } from '@/acceso/reglas'
 import { camposDireccion, noEnBlanco, ponerDireccion } from '@/campos/direccion'
 import { campoFotos } from '@/campos/fotos'
 import { campoTexto } from '@/campos/texto'
+import { diaEnCanarias } from '@/web/fechas'
 import { anotarBorrador, revalidarWeb } from '@/web/revalidar'
 import { vistaPrevia } from '@/web/vistaPrevia'
 
@@ -16,8 +17,7 @@ const esVideoDeYouTube = (valor: string): boolean => {
   return (pathname === '/watch' && Boolean(searchParams.get('v'))) || /^\/shorts\/./.test(pathname)
 }
 
-const hoyEnCanarias = () =>
-  `${new Intl.DateTimeFormat('en-CA', { timeZone: 'Atlantic/Canary' }).format()}T12:00:00.000Z`
+const hoyEnCanarias = () => `${diaEnCanarias(new Date())}T12:00:00.000Z`
 
 export const Noticias: CollectionConfig = {
   slug: 'noticias',

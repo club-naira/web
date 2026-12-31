@@ -72,6 +72,7 @@ export interface Config {
     paginas: Pagina;
     fotos: Foto;
     documentos: Documento;
+    solicitudes: Solicitud;
     personas: Persona;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
@@ -85,6 +86,7 @@ export interface Config {
     paginas: PaginasSelect<false> | PaginasSelect<true>;
     fotos: FotosSelect<false> | FotosSelect<true>;
     documentos: DocumentosSelect<false> | DocumentosSelect<true>;
+    solicitudes: SolicitudesSelect<false> | SolicitudesSelect<true>;
     personas: PersonasSelect<false> | PersonasSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
@@ -321,6 +323,40 @@ export interface Pagina {
   _status?: ('draft' | 'published') | null;
 }
 /**
+ * Altas enviadas desde la web. Se borran solas 30 días después de marcarlas como tramitadas, o a los 6 meses si nadie las tramita. Antes, pasa los datos a donde el club lleve a sus socias.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "solicitudes".
+ */
+export interface Solicitud {
+  id: number;
+  /**
+   * Al guardarla como tramitada, se borra sola 30 días después.
+   */
+  estado: 'nueva' | 'tramitada';
+  tramitadaEn?: string | null;
+  createdAt: string;
+  nombre: string;
+  fechaNacimiento: string;
+  correo?: string | null;
+  direccion: string;
+  codigoPostal: string;
+  localidad: string;
+  tutorNombre: string;
+  tutorCorreo: string;
+  tutorTelefono: string;
+  ibanFinal: string;
+  usoImagenes: 'si' | 'no';
+  informacion?: boolean | null;
+  autorizaciones: {
+    texto: string;
+    fecha: string;
+  };
+  ibanCifrado: string;
+  idEnvio: string;
+  updatedAt: string;
+}
+/**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "personas".
  */
@@ -518,6 +554,36 @@ export interface DocumentosSelect<T extends boolean = true> {
   filesize?: T;
   width?: T;
   height?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "solicitudes_select".
+ */
+export interface SolicitudesSelect<T extends boolean = true> {
+  estado?: T;
+  tramitadaEn?: T;
+  createdAt?: T;
+  nombre?: T;
+  fechaNacimiento?: T;
+  correo?: T;
+  direccion?: T;
+  codigoPostal?: T;
+  localidad?: T;
+  tutorNombre?: T;
+  tutorCorreo?: T;
+  tutorTelefono?: T;
+  ibanFinal?: T;
+  usoImagenes?: T;
+  informacion?: T;
+  autorizaciones?:
+    | T
+    | {
+        texto?: T;
+        fecha?: T;
+      };
+  ibanCifrado?: T;
+  idEnvio?: T;
+  updatedAt?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema

@@ -38,6 +38,34 @@
   }
 }
 
+.aviso-solicitudes {
+  margin-bottom: 1.5rem;
+  padding: 0.75rem 1rem;
+  border: 2px solid var(--theme-elevation-250);
+
+  p {
+    margin: 0;
+  }
+}
+
+.no-autoriza-imagenes {
+  display: inline-block;
+  padding: 0 0.5rem;
+  border: 2px solid var(--theme-error-500);
+}
+
+.document-fields .no-autoriza-imagenes {
+  margin-bottom: 1rem;
+}
+
+.ver-iban {
+  margin-bottom: 1.5rem;
+
+  p {
+    margin: 0.5rem 0 0;
+  }
+}
+
 // Ese formulario sube el archivo sin reducir y no admite HEIC; aquí se usa «Añadir fotos».
 .collection-list--fotos .list-create-new-doc__create-new-button,
 .collection-list--fotos .no-results__actions,

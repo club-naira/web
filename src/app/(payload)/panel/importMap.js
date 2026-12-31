@@ -10,6 +10,10 @@ import { BoldFeatureClient as BoldFeatureClient_e70f5e05f09f93e00b997edb1ef0c864
 import { ParagraphFeatureClient as ParagraphFeatureClient_e70f5e05f09f93e00b997edb1ef0c864 } from '@payloadcms/richtext-lexical/client'
 import { SubirFotos as SubirFotos_261e4c075ee17db98cf968e0feee9a69 } from '../../../fotos/SubirFotos'
 import { SubirFotosEnLista as SubirFotosEnLista_261e4c075ee17db98cf968e0feee9a69 } from '../../../fotos/SubirFotos'
+import { NoAutorizaImagenes as NoAutorizaImagenes_9771cf377ba16f59cf0b804af5fb8a5e } from '../../../solicitudes/Avisos'
+import { VerIban as VerIban_b35ed6eb7d826d4e2ada00ba30fcdff8 } from '../../../solicitudes/VerIban'
+import { CeldaImagenes as CeldaImagenes_9771cf377ba16f59cf0b804af5fb8a5e } from '../../../solicitudes/Avisos'
+import { AvisoSolicitudes as AvisoSolicitudes_9771cf377ba16f59cf0b804af5fb8a5e } from '../../../solicitudes/Avisos'
 import { EspacioUsado as EspacioUsado_c7773b14828bd445f9b3c5234592b31c } from '../../../fotos/EspacioUsado'
 import { BotonGoogle as BotonGoogle_f6de6d9ecc5a7727fc100dbf44ec0f97 } from '../../../acceso/BotonGoogle'
 import { CollectionCards as CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1 } from '@payloadcms/next/rsc'
@@ -29,6 +33,10 @@ export const importMap = {
   "@payloadcms/richtext-lexical/client#ParagraphFeatureClient": ParagraphFeatureClient_e70f5e05f09f93e00b997edb1ef0c864,
   "/fotos/SubirFotos#SubirFotos": SubirFotos_261e4c075ee17db98cf968e0feee9a69,
   "/fotos/SubirFotos#SubirFotosEnLista": SubirFotosEnLista_261e4c075ee17db98cf968e0feee9a69,
+  "/solicitudes/Avisos#NoAutorizaImagenes": NoAutorizaImagenes_9771cf377ba16f59cf0b804af5fb8a5e,
+  "/solicitudes/VerIban#VerIban": VerIban_b35ed6eb7d826d4e2ada00ba30fcdff8,
+  "/solicitudes/Avisos#CeldaImagenes": CeldaImagenes_9771cf377ba16f59cf0b804af5fb8a5e,
+  "/solicitudes/Avisos#AvisoSolicitudes": AvisoSolicitudes_9771cf377ba16f59cf0b804af5fb8a5e,
   "/fotos/EspacioUsado#EspacioUsado": EspacioUsado_c7773b14828bd445f9b3c5234592b31c,
   "/acceso/BotonGoogle#BotonGoogle": BotonGoogle_f6de6d9ecc5a7727fc100dbf44ec0f97,
   "@payloadcms/next/rsc#CollectionCards": CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1,

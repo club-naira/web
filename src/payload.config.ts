@@ -14,11 +14,13 @@ import { Fotos } from './colecciones/Fotos'
 import { Noticias } from './colecciones/Noticias'
 import { asegurarPaginas, Paginas } from './colecciones/Paginas'
 import { Personas } from './colecciones/Personas'
+import { Solicitudes } from './colecciones/Solicitudes'
 import { SUBIDA } from './fotos/limites'
 import { DatosClub } from './globales/DatosClub'
 import { Horarios } from './globales/Horarios'
 import { Portada } from './globales/Portada'
 import { registro } from './registro'
+import { configurarCorreo } from './solicitudes/avisar'
 
 const dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -33,7 +35,7 @@ export default buildConfig({
     importMap: { baseDir: path.resolve(dirname) },
     components: {
       beforeLogin: ['/acceso/BotonGoogle#BotonGoogle'],
-      beforeDashboard: ['/fotos/EspacioUsado#EspacioUsado'],
+      beforeDashboard: ['/solicitudes/Avisos#AvisoSolicitudes', '/fotos/EspacioUsado#EspacioUsado'],
     },
     meta: {
       title: 'Panel del Naira',
@@ -59,7 +61,8 @@ export default buildConfig({
   graphQL: { disable: true },
   telemetry: false,
   logger: registro,
-  collections: [Noticias, Actividades, Paginas, Fotos, Documentos, Personas],
+  email: configurarCorreo(),
+  collections: [Noticias, Actividades, Paginas, Fotos, Documentos, Solicitudes, Personas],
   globals: [Horarios, Portada, DatosClub],
   onInit: async (payload) => {
     await asegurarCuentaNaira(payload)

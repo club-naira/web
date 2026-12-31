@@ -1,0 +1,198 @@
+import type { CollectionConfig, Field, PayloadHandler, TextField } from 'payload'
+
+import { esCuentaNaira } from '@/acceso/cuenta'
+import { soloNaira } from '@/acceso/reglas'
+import { descifrar } from '@/solicitudes/cifrar'
+import { ETIQUETAS } from '@/solicitudes/validar'
+
+const nadie = () => false
+const fijo = { access: { update: nadie } }
+const soloDia = { pickerAppearance: 'dayOnly', displayFormat: 'dd/MM/yyyy' } as const
+const conHora = { pickerAppearance: 'dayAndTime', displayFormat: 'dd/MM/yyyy HH:mm' } as const
+
+const texto = (name: keyof typeof ETIQUETAS, required = true): TextField => ({
+  name,
+  type: 'text',
+  label: ETIQUETAS[name],
+  required,
+  ...fijo,
+})
+
+const secreto = (
+  name: string,
+): Pick<TextField, 'name' | 'type' | 'required' | 'hidden' | 'access'> => ({
+  name,
+  type: 'text',
+  required: true,
+  hidden: true,
+  access: { read: nadie, update: nadie },
+})
+
+const bloque = (label: string, fields: Field[]): Field => ({ type: 'collapsible', label, fields })
+
+const verIban: PayloadHandler = async ({ payload, routeParams, user }) => {
+  const responder = (cuerpo: object, status = 200) =>
+    Response.json(cuerpo, { status, headers: { 'Cache-Control': 'no-store' } })
+  const fallo = (message: string, status: number) => responder({ errors: [{ message }] }, status)
+
+  if (!esCuentaNaira(user)) return fallo('Solo la cuenta del Naira puede ver el IBAN.', 403)
+  try {
+    const { docs } = await payload.find({
+      collection: 'solicitudes',
+      where: { id: { equals: routeParams?.id } },
+      select: { ibanCifrado: true },
+      showHiddenFields: true,
+      limit: 1,
+      depth: 0,
+    })
+    if (!docs.length) return fallo('Esta solicitud ya no existe.', 404)
+    return responder({ iban: descifrar(docs[0].ibanCifrado) })
+  } catch (error) {
+    payload.logger.error({ err: error, msg: 'No se pudo descifrar un IBAN' })
+    return fallo('No se ha podido leer el IBAN. Avisa a quien lleve la web.', 500)
+  }
+}
+
+export const Solicitudes: CollectionConfig = {
+  slug: 'solicitudes',
+  labels: { singular: 'Solicitud', plural: 'Solicitudes' },
+  typescript: { interface: 'Solicitud' },
+  admin: {
+    group: 'Socias',
+    useAsTitle: 'nombre',
+    hidden: ({ user }) => !esCuentaNaira(user),
+    defaultColumns: ['nombre', 'createdAt', 'estado', 'ibanFinal', 'usoImagenes'],
+    description:
+      'Altas enviadas desde la web. Se borran solas 30 días después de marcarlas como tramitadas, o a los 6 meses si nadie las tramita. Antes, pasa los datos a donde el club lleve a sus socias.',
+  },
+  access: { create: nadie, read: soloNaira, update: soloNaira, delete: soloNaira },
+  disableDuplicate: true,
+  // Los bloqueos los puede leer cualquiera que entre en el panel.
+  lockDocuments: false,
+  defaultSort: '-createdAt',
+  endpoints: [{ path: '/:id/iban', method: 'get', handler: verIban }],
+  fields: [
+    {
+      name: 'sinImagenes',
+      type: 'ui',
+      admin: {
+        condition: ({ usoImagenes }) => usoImagenes === 'no',
+        disableListColumn: true,
+        components: { Field: '/solicitudes/Avisos#NoAutorizaImagenes' },
+      },
+    },
+    {
+      name: 'estado',
+      type: 'select',
+      label: 'Estado',
+      required: true,
+      defaultValue: 'nueva',
+      options: [
+        { label: 'Nueva', value: 'nueva' },
+        { label: 'Tramitada', value: 'tramitada' },
+      ],
+      admin: {
+        isClearable: false,
+        description: 'Al guardarla como tramitada, se borra sola 30 días después.',
+      },
+    },
+    {
+      name: 'tramitadaEn',
+      type: 'date',
+      label: 'Tramitada el',
+      index: true,
+      ...fijo,
+      admin: { date: conHora, condition: ({ estado }) => estado === 'tramitada' },
+      hooks: {
+        beforeChange: [
+          ({ previousValue, siblingData }) =>
+            siblingData.estado === 'tramitada' ? (previousValue ?? new Date().toISOString()) : null,
+        ],
+      },
+    },
+    {
+      name: 'createdAt',
+      type: 'date',
+      label: 'Recibida el',
+      index: true,
+      ...fijo,
+      admin: { date: conHora },
+    },
+    bloque('Socia', [
+      texto('nombre'),
+      {
+        name: 'fechaNacimiento',
+        type: 'date',
+        label: ETIQUETAS.fechaNacimiento,
+        required: true,
+        ...fijo,
+        admin: { date: soloDia },
+      },
+      texto('correo', false),
+      texto('direccion'),
+      texto('codigoPostal'),
+      texto('localidad'),
+    ]),
+    bloque('Padre, madre o tutor', [
+      texto('tutorNombre'),
+      texto('tutorCorreo'),
+      texto('tutorTelefono'),
+    ]),
+    bloque('Cuota', [
+      {
+        name: 'ibanFinal',
+        type: 'text',
+        label: 'Últimas cifras del IBAN',
+        required: true,
+        ...fijo,
+      },
+      {
+        name: 'verIban',
+        type: 'ui',
+        admin: {
+          disableListColumn: true,
+          components: { Field: '/solicitudes/VerIban#VerIban' },
+        },
+      },
+    ]),
+    bloque('Autorizaciones', [
+      {
+        name: 'usoImagenes',
+        type: 'select',
+        label: 'Uso de imágenes',
+        required: true,
+        options: [
+          { label: 'Sí', value: 'si' },
+          { label: 'No autoriza imágenes', value: 'no' },
+        ],
+        ...fijo,
+        admin: { components: { Cell: '/solicitudes/Avisos#CeldaImagenes' } },
+      },
+      {
+        name: 'informacion',
+        type: 'checkbox',
+        label: 'Quiere recibir información',
+        ...fijo,
+      },
+      {
+        name: 'autorizaciones',
+        type: 'group',
+        label: 'Lo que aceptó la familia',
+        ...fijo,
+        fields: [
+          { name: 'texto', type: 'textarea', label: 'Texto exacto', required: true, ...fijo },
+          {
+            name: 'fecha',
+            type: 'date',
+            label: 'Fecha',
+            required: true,
+            ...fijo,
+            admin: { date: conHora },
+          },
+        ],
+      },
+    ]),
+    secreto('ibanCifrado'),
+    { ...secreto('idEnvio'), unique: true, maxLength: 100 } as TextField,
+  ],
+}
