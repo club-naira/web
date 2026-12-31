@@ -1,5 +1,5 @@
 import config from '@payload-config'
-import { expect, type Page, test } from '@playwright/test'
+import { expect, type Page, type Request, test } from '@playwright/test'
 import path from 'node:path'
 import { getPayload, type Payload } from 'payload'
 
@@ -12,6 +12,7 @@ test.use({ viewport: MOVIL, hasTouch: true })
 
 const HEIC = path.join(import.meta.dirname, '../fixtures/foto.heic')
 const SUBIDA = /\/api\/fotos\?depth=0$/
+const SOLO_TARJETAS = /\/api\/fotos$/
 
 let payload: Payload
 
@@ -42,6 +43,24 @@ async function nuevaNoticia(page: Page) {
   await expect(page).toHaveURL(/\/noticias\/\d+/)
   await expect(page.getByRole('button', { name: 'Añadir fotos' })).toBeVisible()
   return Number(page.url().match(/noticias\/(\d+)/)![1])
+}
+
+const PUBLICADA = {
+  titulo: 'Excursión',
+  fecha: '2026-12-30',
+  texto: {
+    root: {
+      type: 'root',
+      format: '' as const,
+      indent: 0,
+      version: 1,
+      direction: null,
+      children: [
+        { type: 'paragraph', version: 1, children: [{ type: 'text', text: 'x', version: 1 }] },
+      ],
+    },
+  },
+  _status: 'published' as const,
 }
 
 const elegir = (
@@ -175,24 +194,150 @@ test.describe('con un autoguardado lento', () => {
   })
 })
 
+test.describe('con la noticia publicada con tres fotos', () => {
+  let id: number
+  let fotos: number[]
+
+  test.beforeEach(async ({ page }) => {
+    fotos = await Promise.all(
+      ANCHOS.slice(0, 3).map(async (ancho) => {
+        const data = await foto(ancho, 900)
+        const file = { data, mimetype: 'image/jpeg', name: `${ancho}.jpg`, size: data.length }
+        return (await payload.create({ collection: 'fotos', data: {}, file })).id
+      }),
+    )
+    const data = { ...PUBLICADA, fotos }
+    id = (await payload.create({ collection: 'noticias', data })).id
+    await page.goto(`/panel/collections/noticias/${id}`)
+    await expect(puestas(page)).toHaveCount(3)
+  })
+
+  // Las tarjetas se pintan con una consulta aparte.
+  const pideTarjetas = (ids: number[]) => (peticion: Request) =>
+    SOLO_TARJETAS.test(peticion.url()) &&
+    String(
+      [...new URLSearchParams(peticion.postData() ?? '')]
+        .filter(([clave]) => clave.includes('[in]'))
+        .map(([, valor]) => valor),
+    ) === String(ids)
+
+  const tarjetasPintadas = async (page: Page, ids: number[]) => {
+    const respuesta = await page.waitForResponse((una) => pideTarjetas(ids)(una.request()))
+    await respuesta.finished()
+    await page.evaluate(() => new Promise((listo) => setTimeout(listo, 200)))
+  }
+
+  async function retrasarTarjetas(page: Page, ids: number[]) {
+    let soltar = () => {}
+    const espera = new Promise<void>((listo) => (soltar = listo))
+    const pintadas = tarjetasPintadas(page, ids)
+    await page.route(SOLO_TARJETAS, async (ruta) => {
+      const respuesta = await ruta.fetch()
+      if (pideTarjetas(ids)(ruta.request())) await espera
+      await ruta.fulfill({ response: respuesta })
+    })
+    return { pintadas, soltar }
+  }
+
+  const quitar = (page: Page, i: number) => page.locator('#field-fotos .icon--x').nth(i).click()
+
+  const idsGuardados = async (draft: boolean) =>
+    (await payload.findByID({ collection: 'noticias', id, draft, depth: 0 })).fotos
+
+  async function quedanAlPublicar(page: Page, ids: number[]) {
+    await expect.poll(() => idsGuardados(true), { timeout: 15_000 }).toEqual(ids)
+    await page.locator('#action-save').click()
+    await expect.poll(() => idsGuardados(false), { timeout: 15_000 }).toEqual(ids)
+    await expect(puestas(page)).toHaveCount(ids.length)
+  }
+
+  test('la quitada durante un autoguardado no vuelve al quitar otra', async ({ page }) => {
+    const { llegadas, llegar, soltarTodas } = await retenerAutoguardados(page)
+    await page.locator('#field-titulo').fill('Excursión 2')
+    await llegar(1)
+    expect(llegadas[0].fotos).toEqual(fotos)
+    const { pintadas, soltar } = await retrasarTarjetas(page, fotos)
+    const alQuitar = tarjetasPintadas(page, fotos.slice(1))
+    await quitar(page, 0)
+    await alQuitar
+    const alReponer = tarjetasPintadas(page, fotos.slice(1))
+    await page.locator('#field-titulo').fill('Excursión 3')
+    soltarTodas()
+    await alReponer
+    await expect(puestas(page)).toHaveCount(2)
+    soltar()
+    await pintadas
+    await expect(puestas(page)).toHaveCount(2)
+    await quitar(page, 1)
+    await quedanAlPublicar(page, [fotos[1]])
+  })
+
+  test('al quitar varias seguidas no vuelve ninguna', async ({ page }) => {
+    const { pintadas, soltar } = await retrasarTarjetas(page, fotos.slice(1))
+    setTimeout(soltar, 1500)
+    await quitar(page, 0)
+    await quitar(page, 0)
+    await pintadas
+    await expect(puestas(page)).toHaveCount(1)
+    await quitar(page, 0)
+    await quedanAlPublicar(page, [])
+  })
+
+  test('al reordenar y quitar no vuelve la quitada', async ({ page }) => {
+    const [a, b, c] = fotos
+    const { pintadas, soltar } = await retrasarTarjetas(page, [b, c, a])
+    const nombres = puestas(page).locator('.upload-relationship-details__filename')
+    const antes = await nombres.allInnerTexts()
+    const asas = page.locator('#field-fotos .upload--has-many__drag')
+    await asas.nth(1).evaluate((asa) => asa.scrollIntoView({ block: 'center' }))
+    const [desde, hasta] = [await asas.nth(0).boundingBox(), await asas.nth(2).boundingBox()]
+    await page.mouse.move(desde!.x + 5, desde!.y + 5)
+    await page.mouse.down()
+    await page.mouse.move(hasta!.x + 5, hasta!.y + 5, { steps: 15 })
+    await expect(page.locator('#field-fotos .upload--has-many__dragItem').nth(2)).toHaveAttribute(
+      'style',
+      /translate/,
+    )
+    await page.mouse.up()
+    await expect.poll(() => nombres.allInnerTexts()).not.toEqual(antes)
+    setTimeout(soltar, 1500)
+    await quitar(page, 0)
+    await pintadas
+    await expect(puestas(page)).toHaveCount(2)
+    await quitar(page, 1)
+    await quedanAlPublicar(page, [c])
+  })
+
+  test('quitar una no corta la subida de otra ni cierra la ficha abierta', async ({ page }) => {
+    const [, b, c] = fotos
+    let soltar = () => {}
+    const espera = new Promise<void>((listo) => (soltar = listo))
+    await page.route(SUBIDA, async (ruta) => {
+      await espera
+      await ruta.continue()
+    })
+    await elegir(page, (await seis()).slice(3, 4))
+    await expect(fila(page, 'IMG_4.jpg')).toContainText('Subiendo')
+    await quitar(page, 0)
+    await expect(puestas(page)).toHaveCount(2)
+    await page.locator('#field-fotos .upload-relationship-details__edit').first().click()
+    const alt = page.locator('.doc-drawer #field-alt')
+    await alt.fill('Grupo en la playa')
+    soltar()
+    await expect(page.getByText('1 foto subida.')).toBeVisible()
+    await expect
+      .poll(() => idsGuardados(true), { timeout: 15_000 })
+      .toEqual([b, c, expect.any(Number)])
+    await expect(alt).toHaveValue('Grupo en la playa')
+  })
+})
+
 test('al volver a lo publicado no reaparecen las fotos añadidas después', async ({ page }) => {
   const id = await nuevaNoticia(page)
-  const texto = {
-    root: {
-      type: 'root',
-      format: '' as const,
-      indent: 0,
-      version: 1,
-      direction: null,
-      children: [
-        { type: 'paragraph', version: 1, children: [{ type: 'text', text: 'x', version: 1 }] },
-      ],
-    },
-  }
   await payload.update({
     collection: 'noticias',
     id,
-    data: { titulo: 'Excursión', fecha: '2026-12-30', texto, _status: 'published' },
+    data: PUBLICADA,
   })
   await page.reload()
   await elegir(page, (await seis()).slice(0, 1))

@@ -242,7 +242,7 @@ function Subidor({ texto, multiple, caben, alSubir }: Props) {
   )
 }
 
-const comoLista = (valor: unknown) => [valor ?? []].flat() as number[]
+export const comoLista = (valor: unknown) => [valor ?? []].flat() as number[]
 
 // Si se escribe en otro campo, Payload deja que la respuesta de un autoguardado anterior pise este.
 // La última lista que dejó la persona se repone una sola vez, por si el servidor ha quitado una foto borrada.
