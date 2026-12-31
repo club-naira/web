@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 
-import { enVistaPrevia, paginasVisibles } from '@/web/consultas'
+import { enVistaPrevia, paginasVisibles, siEsUnEnvio } from '@/web/consultas'
 
 import './estilo.css'
 
@@ -17,7 +17,7 @@ export const revalidate = 3600
 const AL_PIE = ['proteccion-de-menores', 'aviso-legal', 'privacidad', 'cookies']
 
 export default async function Layout({ children }: { children: ReactNode }) {
-  const paginas = await paginasVisibles()
+  const paginas = await paginasVisibles().catch(siEsUnEnvio([]))
   const enlaces = (alPie: boolean) =>
     paginas
       .filter(({ slug }) => AL_PIE.includes(slug) === alPie)
@@ -33,7 +33,7 @@ export default async function Layout({ children }: { children: ReactNode }) {
         <a className="saltar" href="#contenido">
           Saltar al contenido
         </a>
-        {(await enVistaPrevia()) && (
+        {(await enVistaPrevia().catch(siEsUnEnvio(false))) && (
           <p className="aviso" role="status">
             Vista previa: estás viendo cambios sin publicar.{' '}
             {/* Con <Link>, Next lo pediría por adelantado y saldría solo de la vista previa. */}

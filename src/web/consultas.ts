@@ -1,4 +1,5 @@
 import config from '@payload-config'
+import { PHASE_PRODUCTION_BUILD } from 'next/constants'
 import { draftMode, headers } from 'next/headers'
 import { getPayload, type Where } from 'payload'
 import { cache } from 'react'
@@ -22,6 +23,17 @@ const contexto = cache(async () => {
     : null
   return { payload, acceso: { overrideAccess: false, user, draft: Boolean(user) } }
 })
+
+// Sin JavaScript, la respuesta a un formulario es la página pintada otra vez: si falla la base,
+// sale con esta reserva para no perder lo escrito. Al compilar, `headers` la haría dinámica.
+export const siEsUnEnvio =
+  <T>(reserva: T) =>
+  async (error: unknown): Promise<T> => {
+    if (process.env.NEXT_PHASE === PHASE_PRODUCTION_BUILD) throw error
+    const cabeceras = await headers().catch(() => null)
+    if (cabeceras?.get('content-type')?.startsWith('multipart/form-data')) return reserva
+    throw error
+  }
 
 export const enVistaPrevia = async () => (await contexto()).acceso.draft
 

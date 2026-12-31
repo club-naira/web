@@ -8,6 +8,8 @@ const dirname = path.dirname(__filename)
 
 const nextConfig: NextConfig = {
   agentRules: false,
+  // En desarrollo, Next escribiría los argumentos: aquí, los datos de una familia.
+  logging: { serverFunctions: false },
   headers: async () =>
     (process.env.SITIO_PUBLICO === '1' ? ['/panel/:ruta*', '/vista-previa'] : ['/:ruta*']).map(
       (source) => ({ source, headers: [{ key: 'X-Robots-Tag', value: 'noindex' }] }),
