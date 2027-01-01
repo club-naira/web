@@ -64,6 +64,7 @@ const fallo = (code: string, mensaje: string) => Object.assign(new Error(mensaje
 
 export async function crearCopia(payload: Payload): Promise<string> {
   const tablas: Record<string, Fila[]> = {}
+  let migracion: string | undefined
   await payload.db.drizzle.transaction(
     async (tx) => {
       const table = await tablaDesfasada(payload, tx)
@@ -71,6 +72,10 @@ export async function crearCopia(payload: Payload): Promise<string> {
         const mensaje = `La tabla «${table}» no es la de esta versión: la copia no serviría`
         throw Object.assign(fallo('BASE_DESFASADA', mensaje), { table })
       }
+      const { rows: aplicadas } = await tx.execute<{ name: string }>(
+        sql`select name from payload_migrations where batch > 0 order by name desc limit 1`,
+      )
+      migracion = aplicadas.at(0)?.name
       for (const tabla of tablasDeLaCopia(payload)) {
         const { rows } = await tx.execute<{ filas: Fila[] }>(
           sql`select coalesce(json_agg(t order by t.id), '[]') as filas from ${sql.identifier(tabla)} t`,
@@ -89,7 +94,7 @@ export async function crearCopia(payload: Payload): Promise<string> {
   tablas.payload_preferences_rels = tablas.payload_preferences_rels.filter(({ parent_id }) =>
     quedan.has(parent_id),
   )
-  return JSON.stringify({ version: VERSION, fecha: new Date().toISOString(), tablas })
+  return JSON.stringify({ version: VERSION, fecha: new Date().toISOString(), migracion, tablas })
 }
 
 function claveDelAlmacen(): string {

@@ -20,7 +20,7 @@ const mismasClaves = (valor: unknown, claves: string[]) =>
   esObjeto(valor) && isDeepStrictEqual(Object.keys(valor).sort(), claves.toSorted())
 
 function leerCopia(payload: Payload, json: string): Record<string, Fila[]> {
-  let copia: { version?: unknown; tablas?: unknown } | null
+  let copia: { version?: unknown; migracion?: unknown; tablas?: unknown } | null
   try {
     copia = JSON.parse(json)
   } catch {
@@ -29,16 +29,26 @@ function leerCopia(payload: Payload, json: string): Record<string, Fila[]> {
   if (copia?.version !== VERSION) {
     throw new CopiaRechazada(`No es una copia de la versión ${VERSION}, la única que se conoce`)
   }
+  // Las copias anteriores no lo llevan. Se enseña en la consola: solo si es un nombre.
+  const { migracion } = copia
+  const deCuando =
+    typeof migracion === 'string' && /^\w+$/.test(migracion)
+      ? `. La última migración de la copia es «${migracion}»: vuelve al código de entonces, como dice el README`
+      : ''
   const nombres = tablasDeLaCopia(payload)
   if (!mismasClaves(copia.tablas, nombres)) {
-    throw new CopiaRechazada('Las tablas de la copia no son las de esta versión de la web')
+    throw new CopiaRechazada(
+      `Las tablas de la copia no son las de esta versión de la web${deCuando}`,
+    )
   }
   const tablas = copia.tablas as Record<string, Fila[]>
   for (const nombre of nombres) {
     const columnas = columnasDe(payload, nombre)
     const filas: unknown = tablas[nombre]
     if (!Array.isArray(filas) || !filas.every((fila) => mismasClaves(fila, columnas))) {
-      throw new CopiaRechazada(`Los campos de «${nombre}» no son los de esta versión de la web`)
+      throw new CopiaRechazada(
+        `Los campos de «${nombre}» no son los de esta versión de la web${deCuando}`,
+      )
     }
   }
   return tablas

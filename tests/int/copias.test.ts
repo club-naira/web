@@ -28,6 +28,7 @@ import {
 
 import { BASE_DE_PRUEBAS } from '../baseDePruebas'
 import { foto, pdf } from '../fixtures/imagenes'
+import { migrations } from '../../migrations'
 import { pedirApi, prepararPayload } from './preparar'
 
 vi.mock('next/headers', () => ({
@@ -737,6 +738,26 @@ describe('recuperar', () => {
       const conexion = vi.spyOn(payload.db.pool, 'connect')
       await expect(recuperarCopia(payload, copia())).rejects.toThrow(mensaje)
       expect(conexion).not.toHaveBeenCalled()
+    })
+
+    test.each<[string, (c: ReturnType<typeof JSON.parse>) => void]>([
+      ['le falta una tabla', (c) => delete c.tablas.portada],
+      [
+        'le falta un campo',
+        (c) => c.tablas.noticias.forEach((n: object) => delete (n as never)['video']),
+      ],
+    ])('si %s, dice de qué migración es, para saber a qué código volver', async (_, cambio) => {
+      const ultima = migrations.at(-1)!.name
+      expect(JSON.parse(original).migracion).toBe(ultima)
+      const error = await recuperarCopia(payload, cambiar(cambio)()).catch((e) => e)
+      expect(error.message).toContain(`«${ultima}»`)
+
+      for (const migracion of [undefined, 7, 'una\u001b[2Jrara']) {
+        const sinNombre = cambiar((c) => Object.assign(c, { migracion }) && cambio(c))
+        const otro = await recuperarCopia(payload, sinNombre()).catch((e) => e)
+        expect(otro).toBeInstanceOf(CopiaRechazada)
+        expect(otro.message).not.toMatch(/undefined|rara|migración/)
+      }
     })
 
     test.each([
