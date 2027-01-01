@@ -80,6 +80,7 @@ export const Actividades: CollectionConfig = {
       relationTo: 'documentos',
       label: 'Documento PDF',
       hooks: { beforeValidate: [sinBorrados] },
+      admin: { components: { Field: '/campos/CampoArchivos#CampoArchivos' } },
     },
     {
       name: 'seOfrece',

@@ -1,16 +1,11 @@
 'use client'
 
-import { Button, useConfig, useForm, useFormFields, useListDrawerContext } from '@payloadcms/ui'
+import { Button, useConfig, useListDrawerContext } from '@payloadcms/ui'
 import { useRouter } from 'next/navigation'
 import type { UploadFieldClientProps } from 'payload'
-import {
-  type ChangeEvent,
-  type MouseEvent,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from 'react'
+import { type ChangeEvent, type MouseEvent, useEffect, useRef, useState } from 'react'
+
+import type { ArchivosPuestos } from '@/campos/archivosPuestos'
 
 import { intercalar } from './intercalar'
 import { FotoNoValida, reducirFoto } from './reducir'
@@ -242,61 +237,24 @@ function Subidor({ texto, multiple, caben, alSubir }: Props) {
   )
 }
 
-export const comoLista = (valor: unknown) => [valor ?? []].flat() as number[]
-
-// Si se escribe en otro campo, Payload deja que la respuesta de un autoguardado anterior pise este.
-// La última lista que dejó la persona se repone una sola vez, por si el servidor ha quitado una foto borrada.
-function useFotosPuestas(path: string) {
-  const { dispatchFields, getField, getFields, setModified } = useForm()
-  const campo = useFormFields(([campos]) => campos?.[path])
-  const anterior = useRef(campo)
-  const sinConfirmar = useRef<{ valor: unknown }>(null)
-
-  const poner = (valor: unknown) => {
-    // setValue desprotegería lo que se está escribiendo en los demás campos.
-    dispatchFields({
-      type: 'UPDATE_MANY',
-      formState: { [path]: { ...getField(path), value: valor, isModified: true } },
-    })
-    setModified(true)
-  }
-
-  useLayoutEffect(() => {
-    const antes = anterior.current
-    anterior.current = campo
-    const delServidor = campo?.initialValue !== antes?.initialValue || !campo?.isModified
-    if (!delServidor) {
-      if (campo?.value !== antes?.value) sinConfirmar.current = { valor: campo?.value }
-      return
-    }
-    if (campo?.value === antes?.value && campo?.initialValue === antes?.initialValue) return
-    const pendiente = sinConfirmar.current
-    sinConfirmar.current = null
-    if (!pendiente || comoLista(pendiente.valor).join() === comoLista(campo?.value).join()) return
-    // Al recargar la ficha o volver a lo publicado ningún campo queda marcado: ahí manda el servidor.
-    if (!Object.values(getFields()).some(({ isModified }) => isModified)) return
-    anterior.current = { ...campo, value: pendiente.valor }
-    poner(pendiente.valor)
-  })
-
-  return { puestas: () => comoLista(getField(path)?.value), poner }
-}
-
-export function SubirFotos({ field, path }: UploadFieldClientProps) {
-  const { puestas, poner } = useFotosPuestas(path)
+export function SubirFotos({
+  field,
+  puestos,
+  poner,
+}: Pick<UploadFieldClientProps, 'field'> & ArchivosPuestos) {
   const { hasMany = false, maxRows = Infinity } = field
 
   return (
     <Subidor
       texto={hasMany ? 'Añadir fotos' : 'Subir una foto'}
       multiple={hasMany}
-      caben={() => (hasMany ? maxRows - puestas().length : Infinity)}
+      caben={() => (hasMany ? maxRows - puestos().length : Infinity)}
       alSubir={(entregas) =>
         poner(
           hasMany
             ? entregas.reduce(
                 (lista, { orden, nuevas }) => intercalar(lista, orden, nuevas),
-                puestas(),
+                puestos(),
               )
             : entregas.at(-1)!.nuevas.at(-1),
         )

@@ -25,5 +25,5 @@ export const campoFoto: UploadField = {
   ...comun,
   name: 'foto',
   label: 'Foto',
-  admin: { allowCreate: false, components: { beforeInput: ['/fotos/SubirFotos#SubirFotos'] } },
+  admin: { allowCreate: false, components: { Field: '/fotos/CampoFotos#CampoFotos' } },
 }

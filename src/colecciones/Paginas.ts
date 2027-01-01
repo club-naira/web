@@ -59,6 +59,7 @@ export const Paginas: CollectionConfig = {
       hasMany: true,
       label: 'Documentos PDF',
       hooks: { beforeValidate: [sinBorrados] },
+      admin: { components: { Field: '/campos/CampoArchivos#CampoArchivos' } },
     },
   ],
 }

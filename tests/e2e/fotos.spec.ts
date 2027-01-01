@@ -1,10 +1,10 @@
 import config from '@payload-config'
-import { expect, type Page, type Request, test } from '@playwright/test'
+import { expect, type Locator, type Page, test } from '@playwright/test'
 import path from 'node:path'
 import { getPayload, type Payload } from 'payload'
 
 import type { Foto } from '../../src/payload-types'
-import { foto, fotoDeDoceMegas } from '../fixtures/imagenes'
+import { foto, fotoDeDoceMegas, pdf } from '../fixtures/imagenes'
 import { crearAna, entrarComo } from './entrarComo'
 
 const MOVIL = { width: 375, height: 812 }
@@ -12,7 +12,6 @@ test.use({ viewport: MOVIL, hasTouch: true })
 
 const HEIC = path.join(import.meta.dirname, '../fixtures/foto.heic')
 const SUBIDA = /\/api\/fotos\?depth=0$/
-const SOLO_TARJETAS = /\/api\/fotos$/
 
 let payload: Payload
 
@@ -63,6 +62,13 @@ const PUBLICADA = {
   _status: 'published' as const,
 }
 
+const ACTIVIDAD = {
+  nombre: 'Campamento',
+  grupos: ['primaria' as const],
+  cuando: 'en julio',
+  resumen: 'Una semana en el monte',
+}
+
 const elegir = (
   page: Page,
   archivos: Parameters<ReturnType<Page['locator']>['setInputFiles']>[0],
@@ -105,7 +111,7 @@ test('seis fotos a la vez quedan en orden', async ({ page }) => {
 async function retenerAutoguardados(page: Page) {
   const llegadas: { fotos: number[]; soltar: () => void }[] = []
   let libre = false
-  await page.route(/\/api\/noticias\/\d+\?.*autosave=true/, async (ruta) => {
+  await page.route(/\/api\/[a-z]+\/\d+\?.*autosave=true/, async (ruta) => {
     const cuerpo = ruta.request().postData() ?? ''
     const fotos = JSON.parse(cuerpo.match(/"fotos":(\[.*?\])/)?.[1] ?? '[]')
     const respuesta = await ruta.fetch()
@@ -125,6 +131,39 @@ async function retenerAutoguardados(page: Page) {
 }
 
 const puestas = (page: Page) => page.locator('#field-fotos .upload-relationship-details')
+const quitar = (page: Page, i: number) => page.locator('#field-fotos .icon--x').nth(i).click()
+
+const asentar = (page: Page) =>
+  page.evaluate(() => new Promise<void>((listo) => setTimeout(listo, 200)))
+
+function cerrojo() {
+  let abrir = () => {}
+  const abierto = new Promise<void>((listo) => (abrir = listo))
+  return { abrir, abierto }
+}
+
+// Las tarjetas se pintan con una consulta aparte. Retiene la primera que pida justo esos archivos.
+async function retenerTarjetas(page: Page, ids: number[], coleccion = 'fotos') {
+  const [pedida, suelta, entregada] = [cerrojo(), cerrojo(), cerrojo()]
+  let pendiente = true
+  await page.route(new RegExp(`/api/${coleccion}$`), async (ruta) => {
+    const pide = [...new URLSearchParams(ruta.request().postData() ?? '')]
+      .filter(([clave]) => clave.includes('[in]'))
+      .map(([, valor]) => valor)
+    if (!pendiente || String(pide) !== String(ids)) return ruta.fallback()
+    pendiente = false
+    const respuesta = await ruta.fetch()
+    pedida.abrir()
+    await suelta.abierto
+    await ruta.fulfill({ response: respuesta })
+    entregada.abrir()
+  })
+  return {
+    pedida: pedida.abierto,
+    soltar: suelta.abrir,
+    pintada: () => entregada.abierto.then(() => asentar(page)),
+  }
+}
 
 test.describe('con un autoguardado lento', () => {
   test('las fotos que entran mientras tanto no se pierden, ni lo escrito', async ({ page }) => {
@@ -212,43 +251,24 @@ test.describe('con la noticia publicada con tres fotos', () => {
     await expect(puestas(page)).toHaveCount(3)
   })
 
-  // Las tarjetas se pintan con una consulta aparte.
-  const pideTarjetas = (ids: number[]) => (peticion: Request) =>
-    SOLO_TARJETAS.test(peticion.url()) &&
-    String(
-      [...new URLSearchParams(peticion.postData() ?? '')]
-        .filter(([clave]) => clave.includes('[in]'))
-        .map(([, valor]) => valor),
-    ) === String(ids)
-
-  const tarjetasPintadas = async (page: Page, ids: number[]) => {
-    const respuesta = await page.waitForResponse((una) => pideTarjetas(ids)(una.request()))
-    await respuesta.finished()
-    await page.evaluate(() => new Promise((listo) => setTimeout(listo, 200)))
-  }
-
-  async function retrasarTarjetas(page: Page, ids: number[]) {
-    let soltar = () => {}
-    const espera = new Promise<void>((listo) => (soltar = listo))
-    const pintadas = tarjetasPintadas(page, ids)
-    await page.route(SOLO_TARJETAS, async (ruta) => {
-      const respuesta = await ruta.fetch()
-      if (pideTarjetas(ids)(ruta.request())) await espera
-      await ruta.fulfill({ response: respuesta })
-    })
-    return { pintadas, soltar }
-  }
-
-  const quitar = (page: Page, i: number) => page.locator('#field-fotos .icon--x').nth(i).click()
-
   const idsGuardados = async (draft: boolean) =>
     (await payload.findByID({ collection: 'noticias', id, draft, depth: 0 })).fotos
 
-  async function quedanAlPublicar(page: Page, ids: number[]) {
+  async function quedanAlPublicar(page: Page, ids: unknown[]) {
+    await expect(puestas(page)).toHaveCount(ids.length)
     await expect.poll(() => idsGuardados(true), { timeout: 15_000 }).toEqual(ids)
     await page.locator('#action-save').click()
     await expect.poll(() => idsGuardados(false), { timeout: 15_000 }).toEqual(ids)
     await expect(puestas(page)).toHaveCount(ids.length)
+  }
+
+  const abrirFicha = async (page: Page, i: number) => {
+    await page.locator('#field-fotos .upload-relationship-details__edit').nth(i).click()
+    return page.locator('.doc-drawer #field-alt')
+  }
+  const cerrarFicha = async (page: Page) => {
+    await page.locator('.doc-drawer__header-close').click()
+    await expect(page.locator('.doc-drawer')).toHaveCount(0)
   }
 
   test('la quitada durante un autoguardado no vuelve al quitar otra', async ({ page }) => {
@@ -256,28 +276,27 @@ test.describe('con la noticia publicada con tres fotos', () => {
     await page.locator('#field-titulo').fill('Excursión 2')
     await llegar(1)
     expect(llegadas[0].fotos).toEqual(fotos)
-    const { pintadas, soltar } = await retrasarTarjetas(page, fotos)
-    const alQuitar = tarjetasPintadas(page, fotos.slice(1))
+    const { soltar } = await retenerTarjetas(page, fotos)
     await quitar(page, 0)
-    await alQuitar
-    const alReponer = tarjetasPintadas(page, fotos.slice(1))
+    await expect(puestas(page)).toHaveCount(2)
     await page.locator('#field-titulo').fill('Excursión 3')
     soltarTodas()
-    await alReponer
-    await expect(puestas(page)).toHaveCount(2)
+    // El segundo no sale hasta que el formulario ha recibido la respuesta del primero.
+    await llegar(2)
+    await asentar(page)
     soltar()
-    await pintadas
+    await asentar(page)
     await expect(puestas(page)).toHaveCount(2)
     await quitar(page, 1)
     await quedanAlPublicar(page, [fotos[1]])
   })
 
   test('al quitar varias seguidas no vuelve ninguna', async ({ page }) => {
-    const { pintadas, soltar } = await retrasarTarjetas(page, fotos.slice(1))
+    const { pintada, soltar } = await retenerTarjetas(page, fotos.slice(1))
     setTimeout(soltar, 1500)
     await quitar(page, 0)
     await quitar(page, 0)
-    await pintadas
+    await pintada()
     await expect(puestas(page)).toHaveCount(1)
     await quitar(page, 0)
     await quedanAlPublicar(page, [])
@@ -285,7 +304,7 @@ test.describe('con la noticia publicada con tres fotos', () => {
 
   test('al reordenar y quitar no vuelve la quitada', async ({ page }) => {
     const [a, b, c] = fotos
-    const { pintadas, soltar } = await retrasarTarjetas(page, [b, c, a])
+    const { pintada, soltar } = await retenerTarjetas(page, [b, c, a])
     const nombres = puestas(page).locator('.upload-relationship-details__filename')
     const antes = await nombres.allInnerTexts()
     const asas = page.locator('#field-fotos .upload--has-many__drag')
@@ -302,33 +321,284 @@ test.describe('con la noticia publicada con tres fotos', () => {
     await expect.poll(() => nombres.allInnerTexts()).not.toEqual(antes)
     setTimeout(soltar, 1500)
     await quitar(page, 0)
-    await pintadas
+    await pintada()
     await expect(puestas(page)).toHaveCount(2)
     await quitar(page, 1)
     await quedanAlPublicar(page, [c])
   })
 
-  test('quitar una no corta la subida de otra ni cierra la ficha abierta', async ({ page }) => {
+  test('las quitadas no vuelven al guardar tarde el texto de otra', async ({ page }) => {
     const [, b, c] = fotos
-    let soltar = () => {}
-    const espera = new Promise<void>((listo) => (soltar = listo))
+    const { llegar, soltarTodas } = await retenerAutoguardados(page)
+    await page.locator('#field-titulo').fill('Excursión 2')
+    await llegar(1)
+    await quitar(page, 0)
+    await expect(puestas(page)).toHaveCount(2)
+    await asentar(page)
+    const { pedida, pintada, soltar } = await retenerTarjetas(page, [c])
+    await (await abrirFicha(page, 1)).fill('Grupo en la playa')
+    await page.locator('.doc-drawer #action-save').click()
+    await pedida
+    await cerrarFicha(page)
+    // Si le llega otra cosa antes, React aplaza la respuesta tardía y el fallo solo sale a veces.
+    await retenerTarjetas(page, fotos)
+    await page.locator('#field-titulo').fill('Excursión 3')
+    soltarTodas()
+    await llegar(2)
+    await expect.poll(() => idsGuardados(true), { timeout: 15_000 }).toEqual([b, c])
+    await quitar(page, 0)
+    await expect(puestas(page)).toHaveCount(1)
+    soltar()
+    await pintada()
+    await quedanAlPublicar(page, [c])
+    expect((await payload.findByID({ collection: 'fotos', id: c })).alt).toBe('Grupo en la playa')
+  })
+
+  const elegirExistente = async (page: Page, alAbrir = async () => {}) => {
+    const data = await foto(700, 600)
+    const file = { data, mimetype: 'image/jpeg', name: 'otra.jpg', size: data.length }
+    const existente = (await payload.create({ collection: 'fotos', data: {}, file })).id
+    await page.locator('#field-fotos .upload__listToggler').click()
+    const primera = page.locator('.list-drawer tbody tr').first().locator('button, a').first()
+    await expect(primera).toBeVisible()
+    await alAbrir()
+    return { existente, primera }
+  }
+
+  test('la quitada no vuelve si llega tarde una elegida de las existentes', async ({ page }) => {
+    const { existente, primera } = await elegirExistente(page)
+    const { pedida, pintada, soltar } = await retenerTarjetas(page, [existente])
+    await primera.click()
+    await pedida
+    await page.locator('.list-drawer__header-close').click()
+    await expect(page.locator('.list-drawer')).toHaveCount(0)
+    await quitar(page, 0)
+    await expect(puestas(page)).toHaveCount(2)
+    soltar()
+    await pintada()
+    await quedanAlPublicar(page, fotos.slice(1))
+  })
+
+  test('si se elige una existente mientras entra otra subida, quedan las dos', async ({ page }) => {
+    const { abrir, abierto } = cerrojo()
     await page.route(SUBIDA, async (ruta) => {
-      await espera
+      await abierto
+      await ruta.continue()
+    })
+    await elegir(page, (await seis()).slice(3, 4))
+    const { existente, primera } = await elegirExistente(page)
+    abrir()
+    await expect(page.getByText('1 foto subida.')).toBeVisible()
+    await primera.click()
+    await expect(page.locator('.list-drawer')).toHaveCount(0)
+    await quedanAlPublicar(page, [...fotos, expect.any(Number), existente])
+  })
+
+  test('quitar una antes de que se vea la recién subida no pierde la nueva', async ({ page }) => {
+    let nueva = 0
+    page.on('response', async (respuesta) => {
+      if (SUBIDA.test(respuesta.url())) nueva = (await respuesta.json()).doc.id
+    })
+    const pedida = cerrojo()
+    await page.route(/\/api\/fotos$/, async (ruta) => {
+      const respuesta = await ruta.fetch()
+      if ((ruta.request().postData() ?? '').includes('limit=4')) {
+        pedida.abrir()
+        await new Promise((listo) => setTimeout(listo, 1500))
+      }
+      await ruta.fulfill({ response: respuesta })
+    })
+    await elegir(page, (await seis()).slice(3, 4))
+    await pedida.abierto
+    await quitar(page, 0)
+    await expect.poll(() => idsGuardados(true), { timeout: 15_000 }).not.toEqual(fotos)
+    await quedanAlPublicar(page, [fotos[1], fotos[2], nueva])
+  })
+
+  for (const cambio of ['quitar', 'añadir'] as const) {
+    test(`la ficha abierta sobrevive a un autoguardado de antes de ${cambio}`, async ({ page }) => {
+      const { llegar, soltarTodas } = await retenerAutoguardados(page)
+      await page.locator('#field-titulo').fill('Excursión 2')
+      await llegar(1)
+      if (cambio === 'quitar') await quitar(page, 0)
+      else await elegir(page, (await seis()).slice(3, 4))
+      const quedan = cambio === 'quitar' ? fotos.slice(1) : [...fotos, expect.any(Number)]
+      await expect(puestas(page)).toHaveCount(quedan.length)
+      await page.locator('#field-titulo').fill('Excursión 3')
+      const alt = await abrirFicha(page, 0)
+      await alt.fill('Grupo en la playa')
+      soltarTodas()
+      await llegar(2)
+      await asentar(page)
+      await expect(alt).toHaveValue('Grupo en la playa')
+      await page.locator('.doc-drawer #action-save').click()
+      const editada = cambio === 'quitar' ? fotos[1] : fotos[0]
+      await expect
+        .poll(async () => (await payload.findByID({ collection: 'fotos', id: editada })).alt)
+        .toBe('Grupo en la playa')
+      await cerrarFicha(page)
+      await quedanAlPublicar(page, quedan)
+    })
+  }
+
+  test('una foto que entra con la ficha de otra abierta no la cierra', async ({ page }) => {
+    const { abrir, abierto } = cerrojo()
+    await page.route(SUBIDA, async (ruta) => {
+      await abierto
       await ruta.continue()
     })
     await elegir(page, (await seis()).slice(3, 4))
     await expect(fila(page, 'IMG_4.jpg')).toContainText('Subiendo')
     await quitar(page, 0)
     await expect(puestas(page)).toHaveCount(2)
-    await page.locator('#field-fotos .upload-relationship-details__edit').first().click()
-    const alt = page.locator('.doc-drawer #field-alt')
+    const alt = await abrirFicha(page, 0)
     await alt.fill('Grupo en la playa')
-    soltar()
-    await expect(page.getByText('1 foto subida.')).toBeVisible()
+    abrir()
     await expect
       .poll(() => idsGuardados(true), { timeout: 15_000 })
-      .toEqual([b, c, expect.any(Number)])
+      .toEqual([fotos[1], fotos[2], expect.any(Number)])
     await expect(alt).toHaveValue('Grupo en la playa')
+    await page.locator('.doc-drawer__header-close').click()
+    await page.getByRole('button', { name: 'Salir de todos modos' }).click()
+    await expect(page.locator('.doc-drawer')).toHaveCount(0)
+    await quedanAlPublicar(page, [fotos[1], fotos[2], expect.any(Number)])
+  })
+
+  test('dentro del cajón de otra ficha también se quitan', async ({ page }) => {
+    const actividad = await payload.create({
+      collection: 'actividades',
+      data: { ...ACTIVIDAD, fotos },
+    })
+    await payload.updateGlobal({
+      slug: 'portada',
+      data: { frase: 'Hola', actividadDestacada: actividad.id },
+    })
+    await page.goto('/panel/globals/portada')
+    await page
+      .locator('#field-actividadDestacada .relationship--single-value__drawer-toggler')
+      .click()
+    await expect(puestas(page)).toHaveCount(3)
+    await quitar(page, 0)
+    await expect(puestas(page)).toHaveCount(2)
+    await quitar(page, 0)
+    await expect(puestas(page)).toHaveCount(1)
+    await expect
+      .poll(
+        async () =>
+          (
+            await payload.findByID({
+              collection: 'actividades',
+              id: actividad.id,
+              draft: true,
+              depth: 0,
+            })
+          ).fotos,
+        { timeout: 15_000 },
+      )
+      .toEqual([fotos[2]])
+    await payload.updateGlobal({ slug: 'portada', data: { actividadDestacada: null } })
+    await payload.delete({ collection: 'actividades', id: actividad.id })
+  })
+})
+
+test.describe('con documentos PDF', () => {
+  let docs: number[]
+  test.beforeEach(async () => {
+    docs = await Promise.all(
+      ['Autorización', 'Programa', 'Normas'].map(async (titulo) => {
+        const file = { data: pdf(), mimetype: 'application/pdf', name: 'a.pdf', size: pdf().length }
+        return (await payload.create({ collection: 'documentos', data: { titulo }, file })).id
+      }),
+    )
+  })
+  test.afterEach(() =>
+    payload.delete({ collection: 'documentos', where: { id: { exists: true } } }),
+  )
+
+  async function abrirPagina(page: Page) {
+    const { docs: paginas } = await payload.find({
+      collection: 'paginas',
+      where: { slug: { equals: 'cookies' } },
+    })
+    const { id } = paginas[0]
+    // Payload toma la versión más antigua por la última, y si era un autoguardado apaga «Publicar».
+    await payload.db.deleteVersions({ collection: 'paginas', where: { parent: { equals: id } } })
+    const data = { titulo: 'Cookies', documentos: docs, _status: 'published' as const }
+    await payload.update({ collection: 'paginas', id, data })
+    await page.goto(`/panel/collections/paginas/${id}`)
+    const equis = page.locator('#field-documentos .icon--x')
+    await expect(equis).toHaveCount(3)
+    const guardados = async (draft: boolean) =>
+      (await payload.findByID({ collection: 'paginas', id, draft, depth: 0 })).documentos
+    return { equis, guardados }
+  }
+
+  // Quita durante un autoguardado retenido, escribe en otro campo y suelta la respuesta.
+  async function quitarConAutoguardadoLento(page: Page, texto: Locator, equis: Locator) {
+    const { llegar, soltarTodas } = await retenerAutoguardados(page)
+    await texto.fill('Uno')
+    await llegar(1)
+    const habia = await equis.count()
+    await equis.first().click()
+    await expect(equis).toHaveCount(habia - 1)
+    await texto.fill('Dos')
+    soltarTodas()
+    await llegar(2)
+    await asentar(page)
+    await expect(equis).toHaveCount(habia - 1)
+  }
+
+  test('en Páginas, el quitado durante un autoguardado no vuelve', async ({ page }) => {
+    const { equis, guardados } = await abrirPagina(page)
+    await quitarConAutoguardadoLento(page, page.locator('#field-titulo'), equis)
+    await expect.poll(() => guardados(true), { timeout: 15_000 }).toEqual(docs.slice(1))
+    await page.locator('#action-save').click()
+    await expect.poll(() => guardados(false), { timeout: 15_000 }).toEqual(docs.slice(1))
+    await expect(equis).toHaveCount(2)
+  })
+
+  test('en Páginas, al quitar varios seguidos no vuelve ninguno', async ({ page }) => {
+    const { equis, guardados } = await abrirPagina(page)
+    const { pintada, soltar } = await retenerTarjetas(page, docs.slice(1), 'documentos')
+    setTimeout(soltar, 1500)
+    await equis.first().click()
+    await equis.first().click()
+    await pintada()
+    await expect(equis).toHaveCount(1)
+    await expect.poll(() => guardados(true), { timeout: 15_000 }).toEqual([docs[2]])
+  })
+
+  test('en Actividades, el quitado durante un autoguardado no vuelve', async ({ page }) => {
+    const { id } = await payload.create({
+      collection: 'actividades',
+      data: { ...ACTIVIDAD, documento: docs[0] },
+    })
+    await page.goto(`/panel/collections/actividades/${id}`)
+    const equis = page.locator('#field-documento .icon--x')
+    await expect(equis).toHaveCount(1)
+    await quitarConAutoguardadoLento(page, page.locator('#field-nombre'), equis)
+    const guardada = () =>
+      payload.findByID({ collection: 'actividades', id, draft: true, depth: 0 })
+    await expect.poll(async () => (await guardada()).nombre, { timeout: 15_000 }).toBe('Dos')
+    expect((await guardada()).documento).toBeNull()
+    await payload.delete({ collection: 'actividades', id })
+  })
+
+  test('desde Páginas se puede subir un PDF nuevo', async ({ page }) => {
+    const { equis, guardados } = await abrirPagina(page)
+    await page.locator('#field-documentos .upload__createNewToggler').click()
+    await page
+      .locator('.bulk-upload--add-files input[type=file]')
+      .setInputFiles({ name: 'nuevo.pdf', mimeType: 'application/pdf', buffer: pdf() })
+    await page.locator('.bulk-upload--file-manager #field-titulo').fill('Nuevo')
+    await page
+      .locator('.bulk-upload--file-manager')
+      .getByRole('button', { name: 'Guardar' })
+      .click()
+    await expect(equis).toHaveCount(4)
+    await expect
+      .poll(() => guardados(true), { timeout: 15_000 })
+      .toEqual([...docs, expect.any(Number)])
   })
 })
 
@@ -492,6 +762,12 @@ test('en Fotos se añaden varias con el teclado, y borrar avisa de que es defini
   await payload.delete({ collection: 'fotos', where: { id: { exists: true } } })
   await page.goto('/panel/collections/fotos')
   const boton = page.getByRole('button', { name: 'Añadir fotos' })
+  // El botón llega pintado del servidor: hasta que React lo toma, la tecla no hace nada.
+  await expect
+    .poll(() =>
+      boton.evaluate((nodo) => Object.keys(nodo).some((k) => k.startsWith('__reactProps'))),
+    )
+    .toBe(true)
   await boton.focus()
   const [selector] = await Promise.all([
     page.waitForEvent('filechooser'),
