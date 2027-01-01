@@ -3,7 +3,7 @@ import { inspect } from 'node:util'
 import { defaultLoggerOptions, type Payload } from 'payload'
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 
-import { asegurarCuentaNaira, resolverEntrada } from '@/acceso/entrar'
+import { asegurarCuentasFijas, resolverEntrada } from '@/acceso/entrar'
 import { crearCookieSesion } from '@/acceso/sesion'
 
 import { pedirApi, prepararPayload } from './preparar'
@@ -16,7 +16,7 @@ let escrito: string
 
 beforeAll(async () => {
   payload = await prepararPayload()
-  await asegurarCuentaNaira(payload)
+  await asegurarCuentasFijas(payload)
 })
 
 beforeEach(() => {
@@ -94,10 +94,17 @@ test('se conservan la restricción y la tabla, y se ignora una traza falsa en el
   })
 })
 
-test('si falla la base al arrancar, el error no lleva el correo del Naira', async () => {
-  vi.spyOn(payload, 'find').mockRejectedValue(new Error('params: naira@example.com'))
-  const error = await asegurarCuentaNaira(payload).catch((e) => e)
-  expect(error).toBeInstanceOf(Error)
-  expect(inspect(error, { depth: 9 }) + escrito).not.toContain('naira@example.com')
-  expect(escrito).toContain('No se pudo asegurar')
-})
+test.each(['naira@example.com', 'admin@example.com'])(
+  'si falla la base al arrancar, el error no lleva el correo %s',
+  async (correo) => {
+    const buscar = payload.find
+    vi.spyOn(payload, 'find').mockImplementation(((opciones: never) =>
+      JSON.stringify(opciones).includes(correo)
+        ? Promise.reject(new Error(`params: ${correo}`))
+        : buscar.call(payload, opciones)) as never)
+    const error = await asegurarCuentasFijas(payload).catch((e) => e)
+    expect(error).toBeInstanceOf(Error)
+    expect(inspect(error, { depth: 9 }) + escrito).not.toContain(correo)
+    expect(escrito).toContain('No se pudo asegurar')
+  },
+)

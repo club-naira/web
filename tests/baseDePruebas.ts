@@ -11,6 +11,7 @@ export const ENTORNO_DE_PRUEBAS = {
   URL_WEB: 'http://localhost:3000',
   PAYLOAD_SECRET: 'secreto-solo-para-pruebas',
   PANEL_OWNER_EMAIL: 'naira@example.com',
+  PANEL_ADMIN_EMAIL: 'admin@example.com',
   GOOGLE_CLIENT_ID: 'cliente-de-pruebas',
   GOOGLE_CLIENT_SECRET: 'clave-de-pruebas',
   CLAVE_IBAN: Buffer.alloc(32, 7).toString('base64'),

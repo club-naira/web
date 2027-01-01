@@ -8,8 +8,8 @@ import {
   type TextField,
 } from 'payload'
 
-import { esCuentaNaira } from '@/acceso/cuenta'
-import { soloNaira } from '@/acceso/reglas'
+import { puedeAdministrar } from '@/acceso/cuenta'
+import { soloQuienAdministra } from '@/acceso/reglas'
 import { descifrar } from '@/solicitudes/cifrar'
 import { ETIQUETAS } from '@/solicitudes/validar'
 
@@ -46,7 +46,7 @@ const verIban: PayloadHandler = async ({ payload, routeParams, user }) => {
     Response.json(cuerpo, { status, headers: { 'Cache-Control': 'no-store' } })
   const fallo = (message: string, status: number) => responder({ errors: [{ message }] }, status)
 
-  if (!esCuentaNaira(user)) return fallo('Solo la cuenta del Naira puede ver el IBAN.', 403)
+  if (!puedeAdministrar(user)) return fallo('No tienes permiso para ver el IBAN.', 403)
   try {
     const { docs } = await payload.find({
       collection: 'solicitudes',
@@ -66,7 +66,7 @@ const verIban: PayloadHandler = async ({ payload, routeParams, user }) => {
 
 // El de Payload no mira el permiso de lectura: responde 200 o 404 según exista la solicitud.
 const permisos: PayloadHandler = async (req) => {
-  if (!esCuentaNaira(req.user)) throw new Forbidden(req.t)
+  if (!puedeAdministrar(req.user)) throw new Forbidden(req.t)
   await addDataAndFileToRequest(req)
   const { id } = req.routeParams ?? {}
   return Response.json(
@@ -86,12 +86,17 @@ export const Solicitudes: CollectionConfig = {
   admin: {
     group: 'Socias',
     useAsTitle: 'nombre',
-    hidden: ({ user }) => !esCuentaNaira(user),
+    hidden: ({ user }) => !puedeAdministrar(user),
     defaultColumns: ['nombre', 'createdAt', 'estado', 'ibanFinal', 'usoImagenes'],
     description:
       'Altas enviadas desde la web. Se borran solas 30 días después de marcarlas como tramitadas, o a los 6 meses si nadie las tramita. Antes, pasa los datos a donde el club lleve a sus socias.',
   },
-  access: { create: nadie, read: soloNaira, update: soloNaira, delete: soloNaira },
+  access: {
+    create: nadie,
+    read: soloQuienAdministra,
+    update: soloQuienAdministra,
+    delete: soloQuienAdministra,
+  },
   disableDuplicate: true,
   // Los bloqueos los puede leer cualquiera que entre en el panel.
   lockDocuments: false,

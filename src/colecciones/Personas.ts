@@ -1,7 +1,7 @@
 import { APIError, type CollectionConfig } from 'payload'
 
-import { claveCorreo, esCuentaNaira } from '@/acceso/cuenta'
-import { soloNaira } from '@/acceso/reglas'
+import { claveCorreo, cuentaFija, puedeAdministrar } from '@/acceso/cuenta'
+import { soloQuienAdministra } from '@/acceso/reglas'
 import { estrategiaNaira } from '@/acceso/sesion'
 
 export const Personas: CollectionConfig = {
@@ -10,7 +10,7 @@ export const Personas: CollectionConfig = {
   admin: {
     group: 'Cuentas',
     useAsTitle: 'nombre',
-    hidden: ({ user }) => !esCuentaNaira(user),
+    hidden: ({ user }) => !puedeAdministrar(user),
   },
   auth: {
     disableLocalStrategy: true,
@@ -20,11 +20,11 @@ export const Personas: CollectionConfig = {
     cookies: { sameSite: 'Lax', secure: process.env.URL_WEB?.startsWith('https:') },
   },
   access: {
-    create: soloNaira,
+    create: soloQuienAdministra,
     read: ({ req: { user } }) =>
-      esCuentaNaira(user) || (user ? { id: { equals: user.id } } : false),
-    update: soloNaira,
-    delete: soloNaira,
+      puedeAdministrar(user) || (user ? { id: { equals: user.id } } : false),
+    update: soloQuienAdministra,
+    delete: soloQuienAdministra,
   },
   hooks: {
     beforeValidate: [
@@ -35,13 +35,9 @@ export const Personas: CollectionConfig = {
     ],
     beforeChange: [
       ({ data, originalDoc }) => {
-        if (esCuentaNaira(originalDoc) && data.email !== originalDoc.email) {
-          throw new APIError(
-            'El correo de la cuenta del Naira no se puede cambiar',
-            403,
-            null,
-            true,
-          )
+        const fija = cuentaFija(originalDoc)
+        if (fija && data.email !== originalDoc.email) {
+          throw new APIError(`No se puede cambiar el correo de ${fija.cual}`, 403, null, true)
         }
         return data
       },
@@ -56,9 +52,8 @@ export const Personas: CollectionConfig = {
           overrideAccess: true,
           req,
         })
-        if (esCuentaNaira(persona)) {
-          throw new APIError('La cuenta del Naira no se puede borrar', 403, null, true)
-        }
+        const fija = cuentaFija(persona)
+        if (fija) throw new APIError(`No se puede borrar ${fija.cual}`, 403, null, true)
       },
     ],
   },

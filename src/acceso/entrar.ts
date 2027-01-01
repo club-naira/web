@@ -2,9 +2,7 @@ import type { Payload } from 'payload'
 
 import type { Persona } from '@/payload-types'
 
-import { claveCorreo } from './cuenta'
-
-export const NOMBRE_NAIRA = 'Club Naira'
+import { claveCorreo, CUENTAS_FIJAS } from './cuenta'
 
 export async function resolverEntrada(
   payload: Payload,
@@ -21,21 +19,23 @@ export async function resolverEntrada(
   return docs[0] ?? null
 }
 
-export async function asegurarCuentaNaira(payload: Payload): Promise<void> {
-  const email = process.env.PANEL_OWNER_EMAIL?.trim()
-  if (!email) return
-  const existe = () => resolverEntrada(payload, { correo: email, verificado: true })
-  try {
-    if (await existe()) return
+export async function asegurarCuentasFijas(payload: Payload): Promise<void> {
+  for (const { variable, nombre, cual } of CUENTAS_FIJAS) {
+    const email = process.env[variable]?.trim()
+    if (!email) continue
+    const existe = () => resolverEntrada(payload, { correo: email, verificado: true })
     try {
-      await payload.create({ collection: 'personas', data: { nombre: NOMBRE_NAIRA, email } })
+      if (await existe()) continue
+      try {
+        await payload.create({ collection: 'personas', data: { nombre, email } })
+      } catch (error) {
+        // Otro servidor que arranca a la vez puede haberla creado.
+        if (!(await existe())) throw error
+      }
     } catch (error) {
-      // Otro servidor que arranca a la vez puede haberla creado.
-      if (!(await existe())) throw error
+      payload.logger.error({ err: error, msg: `No se pudo asegurar ${cual}` })
+      // Sin la causa: un fallo de arranque llega entero a la consola de Next.
+      throw new Error(`No se pudo asegurar ${cual}`)
     }
-  } catch (error) {
-    payload.logger.error({ err: error, msg: 'No se pudo asegurar la cuenta del Naira' })
-    // Sin la causa: un fallo de arranque llega entero a la consola de Next.
-    throw new Error('No se pudo asegurar la cuenta del Naira')
   }
 }

@@ -5,6 +5,7 @@ import { getTableConfig } from '@payloadcms/db-postgres/drizzle/pg-core'
 import { del, list, put } from '@vercel/blob'
 import type { Payload } from 'payload'
 
+import { conLimite } from '@/limite'
 import { diaEnCanarias } from '@/web/fechas'
 
 export const VERSION = 1
@@ -114,16 +115,5 @@ export async function guardarCopia(json: string, ahora: Date): Promise<void> {
     throw fallo('FALTA_COPIAS_BLOB_TOKEN', 'Falta COPIAS_BLOB_TOKEN, la clave del almacén privado')
   }
   // Si el almacén no responde, el cliente reintenta más de 15 minutos: Vercel cortaría antes, sin aviso.
-  let reloj: NodeJS.Timeout | undefined
-  const limite = new Promise<never>((_, rendirse) => {
-    reloj = setTimeout(
-      () => rendirse(fallo('COPIAS_SIN_RESPUESTA', 'El almacén de copias no responde')),
-      60_000,
-    )
-  })
-  try {
-    await Promise.race([subirYRetirar(json, ahora, token), limite])
-  } finally {
-    clearTimeout(reloj)
-  }
+  await conLimite(subirYRetirar(json, ahora, token), 60_000, 'COPIAS_SIN_RESPUESTA')
 }

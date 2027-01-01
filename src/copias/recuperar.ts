@@ -5,8 +5,7 @@ import { getTableColumns, getTableName } from '@payloadcms/db-postgres/drizzle'
 import { getTableConfig } from '@payloadcms/db-postgres/drizzle/pg-core'
 import type { Payload } from 'payload'
 
-import { esCuentaNaira } from '@/acceso/cuenta'
-import { NOMBRE_NAIRA } from '@/acceso/entrar'
+import { cuentaFija } from '@/acceso/cuenta'
 import { PAGINAS } from '@/colecciones/Paginas'
 
 import { columnasDe, type Fila, tablaDesfasada, tablasDeLaCopia, VERSION } from './copiar'
@@ -67,7 +66,7 @@ const paginaSinTocar = (slug: unknown, titulo: unknown, texto: unknown, estado: 
   PAGINAS.some((pagina) => pagina.slug === slug && pagina.titulo === titulo)
 
 function loCreaElArranque(tabla: string, fila: Fila): boolean {
-  if (tabla === 'personas') return esCuentaNaira(fila) && fila.nombre === NOMBRE_NAIRA
+  if (tabla === 'personas') return cuentaFija(fila)?.nombre === fila.nombre
   if (tabla === 'paginas') return paginaSinTocar(fila.slug, fila.titulo, fila.texto, fila._status)
   if (tabla === '_paginas_v') {
     return paginaSinTocar(

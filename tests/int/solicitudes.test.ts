@@ -3,7 +3,7 @@ import { inspect } from 'node:util'
 import { defaultLoggerOptions, type Payload } from 'payload'
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
-import { asegurarCuentaNaira } from '@/acceso/entrar'
+import { asegurarCuentasFijas, resolverEntrada } from '@/acceso/entrar'
 import { crearCookieSesion } from '@/acceso/sesion'
 import type { Persona } from '@/payload-types'
 import { AvisoSolicitudes, resumenSolicitudes } from '@/solicitudes/Avisos'
@@ -57,20 +57,24 @@ const erroresDe = (cambios: Record<string, string | undefined>) => {
 
 let payload: Payload
 let naira: Persona
+let admin: Persona
 let ana: Persona
 let cookieNaira: string
+let cookieAdmin: string
 let cookieAna: string
 let escrito: string
 
 beforeAll(async () => {
   payload = await prepararPayload()
-  await asegurarCuentaNaira(payload)
-  naira = (await payload.find({ collection: 'personas' })).docs[0]
+  await asegurarCuentasFijas(payload)
+  naira = (await resolverEntrada(payload, { correo: 'naira@example.com', verificado: true }))!
+  admin = (await resolverEntrada(payload, { correo: 'admin@example.com', verificado: true }))!
   ana = await payload.create({
     collection: 'personas',
     data: { nombre: 'Ana', email: 'ana@example.com' },
   })
   cookieNaira = await crearCookieSesion(payload, naira)
+  cookieAdmin = await crearCookieSesion(payload, admin)
   cookieAna = await crearCookieSesion(payload, ana)
 })
 
@@ -388,22 +392,29 @@ describe('por la API', () => {
     ['DELETE', '/solicitudes?where[id][exists]=true'],
   ]
 
-  test.each(['una persona normal', 'alguien sin sesión'])(
-    '%s no lista, lee, cuenta, cambia, borra ni ve el IBAN',
-    async (quien) => {
-      const cookie = quien === 'una persona normal' ? cookieAna : undefined
-      for (const [metodo, ruta, datos] of rutas()) {
-        const { estado, cuerpo } = await pedirApi(metodo, ruta, { cookie, datos })
-        expect([metodo, ruta, estado]).toEqual([metodo, ruta, 403])
-        sinDatos(JSON.stringify(cuerpo))
-      }
-      expect(await filas()).toMatchObject([{ estado: 'nueva' }])
-    },
-  )
+  test.each<[string, () => string | undefined]>([
+    ['una persona normal', () => cookieAna],
+    ['alguien sin sesión', () => undefined],
+    ['quien administraba y sigue dentro', () => cookieAdmin],
+  ])('%s no lista, lee, cuenta, cambia, borra ni ve el IBAN', async (_, cookieDe) => {
+    const cookie = cookieDe()
+    if (cookie === cookieAdmin) vi.stubEnv('PANEL_ADMIN_EMAIL', 'nueva@example.com')
+    for (const [metodo, ruta, datos] of rutas()) {
+      const { estado, cuerpo } = await pedirApi(metodo, ruta, { cookie, datos })
+      expect([metodo, ruta, estado]).toEqual([metodo, ruta, 403])
+      sinDatos(JSON.stringify(cuerpo))
+    }
+    expect(await filas()).toMatchObject([{ estado: 'nueva' }])
+  })
 
-  test('la cuenta del Naira sigue recibiendo sus permisos, como los da Payload', async () => {
+  const ADMINISTRAN: [string, () => string][] = [
+    ['la cuenta del Naira', () => cookieNaira],
+    ['la cuenta de administración', () => cookieAdmin],
+  ]
+
+  test.each(ADMINISTRAN)('%s recibe sus permisos, como los da Payload', async (_, cookie) => {
     const pedir = (ruta: string) =>
-      pedirApi('POST', `/solicitudes/access${ruta}`, { cookie: cookieNaira, datos: {} })
+      pedirApi('POST', `/solicitudes/access${ruta}`, { cookie: cookie(), datos: {} })
     for (const ruta of ['', `/${id}`]) {
       const { estado, cuerpo } = await pedir(ruta)
       expect(estado).toBe(200)
@@ -420,9 +431,9 @@ describe('por la API', () => {
     expect((await pedir('/999999')).estado).toBe(404)
   })
 
-  test('nadie crea por la API, ni la cuenta del Naira', async () => {
+  test('nadie crea por la API, ni quien administra', async () => {
     const { nombre, estado } = (await payload.findByID({ collection: 'solicitudes', id }))!
-    for (const cookie of [undefined, cookieAna, cookieNaira]) {
+    for (const cookie of [undefined, cookieAna, cookieNaira, cookieAdmin]) {
       for (const ruta of ['/solicitudes', `/solicitudes/${id}/duplicate`]) {
         const respuesta = await pedirApi('POST', ruta, { cookie, datos: { nombre, estado } })
         expect(respuesta.estado).toBeGreaterThanOrEqual(400)
@@ -457,10 +468,11 @@ describe('por la API', () => {
     expect(JSON.stringify(preferencias.cuerpo)).not.toContain('solicitudes')
   })
 
-  test('la cuenta del Naira ve la solicitud, y el IBAN solo al pedirlo', async () => {
-    const lista = await pedirApi('GET', '/solicitudes', { cookie: cookieNaira })
+  test.each(ADMINISTRAN)('%s ve la solicitud, y el IBAN solo al pedirlo', async (_, cookieDe) => {
+    const cookie = cookieDe()
+    const lista = await pedirApi('GET', '/solicitudes', { cookie })
     const una = await pedirApi('GET', `/solicitudes/${id}?showHiddenFields=true`, {
-      cookie: cookieNaira,
+      cookie,
     })
     expect(una.cuerpo).toMatchObject({ nombre: 'Inventada Apellidez', ibanFinal: '1332' })
     for (const { estado, cuerpo } of [lista, una]) {
@@ -468,11 +480,11 @@ describe('por la API', () => {
       expect(JSON.stringify(cuerpo)).not.toMatch(/ibanCifrado|idEnvio|v1\.|ES912100/)
     }
     const cifrado = await pedirApi('GET', '/solicitudes?where[ibanCifrado][like]=v1', {
-      cookie: cookieNaira,
+      cookie,
     })
     expect(cifrado.estado).toBeGreaterThanOrEqual(400)
 
-    const iban = await pedirApi('GET', `/solicitudes/${id}/iban`, { cookie: cookieNaira })
+    const iban = await pedirApi('GET', `/solicitudes/${id}/iban`, { cookie })
     expect(iban).toMatchObject({ estado: 200, cuerpo: { iban: IBAN } })
     expect(iban.cabeceras.get('Cache-Control')).toBe('no-store')
     sinDatos(escrito)
@@ -507,47 +519,48 @@ describe('por la API', () => {
     expect(estado).toBe(404)
   })
 
-  test('solo se puede cambiar el estado; la fecha la pone el servidor', async () => {
-    const [antes] = await filas()
-    const cambiar = (datos: unknown) =>
-      pedirApi('PATCH', `/solicitudes/${id}`, { cookie: cookieNaira, datos })
+  test.each(ADMINISTRAN)(
+    '%s solo cambia el estado; la fecha la pone el servidor',
+    async (_, cookie) => {
+      const [antes] = await filas()
+      const cambiar = (datos: unknown) =>
+        pedirApi('PATCH', `/solicitudes/${id}`, { cookie: cookie(), datos })
 
-    const { estado, cuerpo } = await cambiar({
-      id: 777,
-      estado: 'tramitada',
-      nombre: 'Otra',
-      fechaNacimiento: '2000-01-01',
-      iban: 'x',
-      ibanFinal: '0000',
-      ibanCifrado: 'x',
-      idEnvio: 'x',
-      usoImagenes: 'no',
-      informacion: true,
-      autorizaciones: { texto: 'x', fecha: '2000-01-01' },
-      tramitadaEn: '2099-01-01T00:00:00.000Z',
-      createdAt: '2099-01-01T00:00:00.000Z',
-      updatedAt: '2099-01-01T00:00:00.000Z',
-    })
-    expect(estado).toBe(200)
-    expect(JSON.stringify(cuerpo)).not.toMatch(/ibanCifrado|v1\./)
-    const [tramitada] = await filas()
-    const { tramitada_en, updated_at } = tramitada as { tramitada_en: Date; updated_at: Date }
-    expect(tramitada).toEqual({ ...antes, estado: 'tramitada', tramitada_en, updated_at })
-    expect(Math.abs(Date.now() - new Date(tramitada_en).getTime())).toBeLessThan(5_000)
-    expect(Math.abs(Date.now() - new Date(updated_at).getTime())).toBeLessThan(5_000)
+      const { estado, cuerpo } = await cambiar({
+        id: 777,
+        estado: 'tramitada',
+        nombre: 'Otra',
+        fechaNacimiento: '2000-01-01',
+        iban: 'x',
+        ibanFinal: '0000',
+        ibanCifrado: 'x',
+        idEnvio: 'x',
+        usoImagenes: 'no',
+        informacion: true,
+        autorizaciones: { texto: 'x', fecha: '2000-01-01' },
+        tramitadaEn: '2099-01-01T00:00:00.000Z',
+        createdAt: '2099-01-01T00:00:00.000Z',
+        updatedAt: '2099-01-01T00:00:00.000Z',
+      })
+      expect(estado).toBe(200)
+      expect(JSON.stringify(cuerpo)).not.toMatch(/ibanCifrado|v1\./)
+      const [tramitada] = await filas()
+      const { tramitada_en, updated_at } = tramitada as { tramitada_en: Date; updated_at: Date }
+      expect(tramitada).toEqual({ ...antes, estado: 'tramitada', tramitada_en, updated_at })
+      expect(Math.abs(Date.now() - new Date(tramitada_en).getTime())).toBeLessThan(5_000)
+      expect(Math.abs(Date.now() - new Date(updated_at).getTime())).toBeLessThan(5_000)
 
-    await cambiar({ estado: 'tramitada' })
-    expect((await filas())[0].tramitada_en).toEqual(tramitada_en)
-    expect((await cambiar({ estado: 'otra' })).estado).toBe(400)
+      await cambiar({ estado: 'tramitada' })
+      expect((await filas())[0].tramitada_en).toEqual(tramitada_en)
+      expect((await cambiar({ estado: 'otra' })).estado).toBe(400)
 
-    await cambiar({ estado: 'nueva' })
-    expect((await filas())[0]).toMatchObject({ estado: 'nueva', tramitada_en: null })
-  })
+      await cambiar({ estado: 'nueva' })
+      expect((await filas())[0]).toMatchObject({ estado: 'nueva', tramitada_en: null })
+    },
+  )
 
-  test('la cuenta del Naira la borra para siempre', async () => {
-    expect((await pedirApi('DELETE', `/solicitudes/${id}`, { cookie: cookieNaira })).estado).toBe(
-      200,
-    )
+  test.each(ADMINISTRAN)('%s la borra para siempre', async (_, cookie) => {
+    expect((await pedirApi('DELETE', `/solicitudes/${id}`, { cookie: cookie() })).estado).toBe(200)
     expect(await filas()).toEqual([])
   })
 })
@@ -620,6 +633,7 @@ describe('avisos', () => {
       subject: 'Hay una solicitud nueva en la web',
     })
     expect(mensaje.text).toContain('http://localhost:3000/panel/collections/solicitudes')
+    expect(JSON.stringify(mensaje)).not.toContain('admin@')
     sinDatos(JSON.stringify(mensaje))
   })
 
@@ -652,7 +666,7 @@ describe('avisos', () => {
     })
   })
 
-  test('el inicio cuenta las nuevas y las que caducan antes de un mes, solo para el Naira', async () => {
+  test('el inicio cuenta las nuevas y las que caducan antes de un mes, solo para quien administra', async () => {
     const [vieja, reciente, tramitada] = [await crear(), await crear(), await crear()]
     await poner(vieja, 'created_at', new Date('2026-07-30T11:00:00.000Z'))
     await poner(reciente, 'created_at', new Date('2026-07-30T13:00:00.000Z'))
@@ -664,6 +678,7 @@ describe('avisos', () => {
     })
     expect(await resumenSolicitudes(payload, AHORA)).toEqual({ nuevas: 2, porBorrar: 1 })
     expect(await AvisoSolicitudes({ payload, user: naira })).not.toBeNull()
+    expect(await AvisoSolicitudes({ payload, user: admin })).not.toBeNull()
     expect(await AvisoSolicitudes({ payload, user: ana })).toBeNull()
     expect(await AvisoSolicitudes({ payload, user: null })).toBeNull()
   })

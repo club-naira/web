@@ -6,7 +6,7 @@ Web y panel del Club Naira: Next.js, Payload y Postgres.
 
 Cada domingo se guarda una copia de los textos, las fichas y las personas en el almacén privado de copias (se conservan 8). No lleva las solicitudes de «Hazte socia» ni los archivos de fotos y PDF, solo sus fichas: los archivos siguen en su propio almacén.
 
-Necesitas una base de datos nueva y, en `.env`, el mismo `PANEL_OWNER_EMAIL` que en Vercel.
+Necesitas una base de datos nueva y, en `.env`, los mismos `PANEL_OWNER_EMAIL` y `PANEL_ADMIN_EMAIL` que en Vercel: son las dos cuentas que administran el panel. Si la copia es de antes de que existiera la de administración, se crea sola al terminar.
 
 1. Busca la copia y descárgala, con la clave del almacén de copias (`COPIAS_BLOB_TOKEN`). También se puede desde Vercel, en Storage.
 

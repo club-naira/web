@@ -38,6 +38,10 @@ function limpiarArgumento(valor: unknown): unknown {
   )
 }
 
+// Para lo que tiene que quedar escrito aunque Payload no haya arrancado.
+export const registrarError = (error: unknown, msg: string): void =>
+  console.error(JSON.stringify({ msg, err: limpiarValor(error) }))
+
 export const registro: Config['logger'] = {
   options: {
     hooks: {

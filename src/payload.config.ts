@@ -7,7 +7,7 @@ import { buildConfig } from 'payload'
 import sharp from 'sharp'
 import { fileURLToPath } from 'url'
 
-import { asegurarCuentaNaira } from './acceso/entrar'
+import { asegurarCuentasFijas } from './acceso/entrar'
 import { Actividades } from './colecciones/Actividades'
 import { Documentos } from './colecciones/Documentos'
 import { Fotos } from './colecciones/Fotos'
@@ -65,7 +65,7 @@ export default buildConfig({
   collections: [Noticias, Actividades, Paginas, Fotos, Documentos, Solicitudes, Personas],
   globals: [Horarios, Portada, DatosClub],
   onInit: async (payload) => {
-    await asegurarCuentaNaira(payload)
+    await asegurarCuentasFijas(payload)
     await asegurarPaginas(payload)
   },
   editor: lexicalEditor(),

@@ -5,7 +5,7 @@ import type { Payload } from 'payload'
 import { generateCookie, parseCookies } from 'payload/shared'
 
 import { resolverEntrada } from './entrar'
-import { crearCookieSesion } from './sesion'
+import { cookieSesionCerrada, crearCookieSesion } from './sesion'
 
 export type Google = { token: string; claves: string; emisor: string[] }
 
@@ -120,7 +120,10 @@ export async function volverDeGoogle(
   try {
     const idToken = await canjearCodigo(searchParams.get('code') ?? '', verificador, google)
     const persona = await resolverEntrada(payload, await verificarIdToken(idToken, nonce, google))
-    if (!persona) return redirigir('/panel/login?error=sin-acceso', borrada)
+    if (!persona) {
+      // Con otra sesión abierta, Payload iría derecho al panel y no se leería el aviso.
+      return redirigir('/panel/login?error=sin-acceso', borrada, cookieSesionCerrada(payload))
+    }
     return redirigir('/panel', borrada, await crearCookieSesion(payload, persona))
   } catch (error) {
     payload.logger.error({ err: error, msg: 'Entrada con Google fallida' })

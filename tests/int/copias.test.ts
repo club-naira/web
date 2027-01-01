@@ -4,12 +4,13 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 
 import { del, list, put } from '@vercel/blob'
-import { defaultLoggerOptions, type Payload } from 'payload'
+import { nodemailerAdapter } from '@payloadcms/email-nodemailer'
+import { defaultLoggerOptions, getPayload, type Payload } from 'payload'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
-import { asegurarCuentaNaira, resolverEntrada } from '@/acceso/entrar'
+import { asegurarCuentasFijas, resolverEntrada } from '@/acceso/entrar'
 import { crearCookieSesion } from '@/acceso/sesion'
-import { GET } from '@/app/cron/diario/route'
+import { GET, maxDuration } from '@/app/cron/diario/route'
 import { asegurarPaginas, PAGINAS } from '@/colecciones/Paginas'
 import { crearCopia, guardarCopia } from '@/copias/copiar'
 import { CopiaRechazada, recuperarCopia } from '@/copias/recuperar'
@@ -33,6 +34,11 @@ vi.mock('next/headers', () => ({
   draftMode: async () => ({ isEnabled: false }),
   headers: async () => new Headers(),
 }))
+vi.mock('@payloadcms/email-nodemailer', () => ({ nodemailerAdapter: vi.fn() }))
+vi.mock('payload', async (original) => {
+  const payload = await original<typeof import('payload')>()
+  return { ...payload, getPayload: vi.fn(payload.getPayload) }
+})
 vi.mock('@vercel/blob', async (original) => ({
   ...(await original<typeof import('@vercel/blob')>()),
   del: vi.fn(),
@@ -108,7 +114,7 @@ async function volcar() {
 }
 
 const arrancar = async () => {
-  await asegurarCuentaNaira(payload)
+  await asegurarCuentasFijas(payload)
   await asegurarPaginas(payload)
 }
 
@@ -314,6 +320,7 @@ beforeEach(() => {
   }
   vi.spyOn(defaultLoggerOptions, 'write').mockImplementation(anotar)
   vi.spyOn(console, 'error').mockImplementation(anotar)
+  vi.spyOn(console, 'warn').mockImplementation(anotar)
   almacen.clear()
   vi.mocked(put).mockImplementation(async (nombre, datos, opciones) => {
     expect(opciones).toMatchObject({ access: 'private', token: 'token-de-copias' })
@@ -398,7 +405,7 @@ describe('recuperar', () => {
     })
 
     test('vuelve cada campo de cada tabla, sin duplicar lo que crea el arranque', async () => {
-      expect(antes.personas).toHaveLength(2)
+      expect(antes.personas).toHaveLength(3)
       expect(antes.paginas).toHaveLength(PAGINAS.length)
       expect(await volcar()).toEqual(antes)
       await arrancar()
@@ -551,6 +558,24 @@ describe('recuperar', () => {
     expect(await volcar()).toEqual(antes)
   })
 
+  test('una copia de antes de la cuenta de administración vale, y luego se crea', async () => {
+    const copia = JSON.parse(original)
+    copia.tablas.personas = copia.tablas.personas.filter(
+      ({ email }: Persona) => email !== 'admin@example.com',
+    )
+    await baseNueva()
+    await recuperarCopia(payload, JSON.stringify(copia))
+    expect(await consulta('select email from personas order by email')).toEqual([
+      { email: 'Ana.Prueba@example.com' },
+      { email: 'naira@example.com' },
+    ])
+    await payload.config.onInit!(payload)
+    const { cuerpo } = await pedirApi('GET', '/personas', {
+      cookie: await sesion('admin@example.com'),
+    })
+    expect(cuerpo.totalDocs).toBe(3)
+  })
+
   describe('no pisa nada escrito por una persona', () => {
     beforeAll(baseNueva)
 
@@ -566,8 +591,13 @@ describe('recuperar', () => {
       ],
       [
         'el nombre de la cuenta del Naira',
-        () => consulta(`update personas set nombre = 'Junta del Naira'`),
-        `update personas set nombre = 'Club Naira'`,
+        () => consulta(`update personas set nombre = 'Junta' where email = 'naira@example.com'`),
+        `update personas set nombre = 'Club Naira' where nombre = 'Junta'`,
+      ],
+      [
+        'el nombre de la cuenta de administración',
+        () => consulta(`update personas set nombre = 'Eva' where email = 'admin@example.com'`),
+        `update personas set nombre = 'Administración' where nombre = 'Eva'`,
       ],
       [
         'una página publicada',
@@ -838,6 +868,8 @@ describe('/cron/diario', () => {
   const solicitudes = async () =>
     Number((await consulta('select count(*) from solicitudes'))[0].count)
 
+  const enviar = vi.fn()
+
   beforeAll(async () => {
     await baseNueva()
     await llenar()
@@ -848,7 +880,21 @@ describe('/cron/diario', () => {
     await alta()
     await consulta(`update solicitudes set created_at = '2026-01-01'`)
     ponerHora(DOMINGO)
+    vi.stubEnv('GMAIL_APP_PASSWORD', 'clave-inventada')
+    enviar.mockReset()
+    vi.mocked(nodemailerAdapter).mockResolvedValue(() => ({
+      name: 'de-mentira',
+      defaultFromAddress: 'naira@example.com',
+      defaultFromName: 'Web',
+      sendEmail: enviar,
+    }))
   })
+
+  const fallaLaCopia = () => vi.stubEnv('COPIAS_BLOB_TOKEN', '')
+  const fallaLaLimpieza = () =>
+    vi
+      .spyOn(payload.db, 'deleteOne')
+      .mockRejectedValue(new Error(`Failed query: delete params: ${NOMBRE}`))
 
   test('sin Authorization: Bearer CRON_SECRET → 401', async () => {
     const buena = process.env.CRON_SECRET
@@ -867,7 +913,7 @@ describe('/cron/diario', () => {
   })
 
   test('si falla la copia, la limpieza se hace igual y responde 500', async () => {
-    vi.stubEnv('COPIAS_BLOB_TOKEN', '')
+    fallaLaCopia()
     const respuesta = await pedir()
     expect(respuesta.status).toBe(500)
     expect(await respuesta.json()).toEqual({ limpieza: 'hecha', copia: 'fallida' })
@@ -876,9 +922,7 @@ describe('/cron/diario', () => {
   })
 
   test('si falla la limpieza, la copia se hace igual y responde 500', async () => {
-    vi.spyOn(payload.db, 'deleteOne').mockRejectedValue(
-      new Error(`Failed query: delete params: ${NOMBRE}`),
-    )
+    fallaLaLimpieza()
     const respuesta = await pedir()
     const cuerpo = await respuesta.text()
     expect(respuesta.status).toBe(500)
@@ -901,6 +945,7 @@ describe('/cron/diario', () => {
     expect(JSON.parse(copia).tablas).toEqual(JSON.parse(await crearCopia(payload)).tablas)
     expect((await pedir()).status).toBe(200)
     expect(almacen.size).toBe(1)
+    expect(enviar).not.toHaveBeenCalled()
   })
 
   test('el resto de días solo limpia', async () => {
@@ -909,6 +954,100 @@ describe('/cron/diario', () => {
     expect(respuesta.status).toBe(200)
     expect(await respuesta.json()).toEqual({ limpieza: 'hecha', copia: 'no toca' })
     expect(put).not.toHaveBeenCalled()
+    expect(enviar).not.toHaveBeenCalled()
+  })
+
+  describe('el aviso de que algo ha fallado', () => {
+    const COPIA = 'Ha fallado la copia de seguridad.'
+    const LIMPIEZA = 'Ha fallado el borrado de solicitudes antiguas.'
+    const LAS_DOS = 'Han fallado el borrado de solicitudes antiguas y la copia de seguridad.'
+
+    test.each<[string, () => unknown, string]>([
+      ['la copia', fallaLaCopia, COPIA],
+      ['la limpieza', fallaLaLimpieza, LIMPIEZA],
+      ['las dos', () => [fallaLaCopia(), fallaLaLimpieza()], LAS_DOS],
+    ])('si falla %s, sale un solo correo que lo dice, sin datos', async (_, fallar, que) => {
+      fallar()
+      expect((await pedir()).status).toBe(500)
+      expect(enviar).toHaveBeenCalledTimes(1)
+      const [{ to, subject, text, ...resto }] = enviar.mock.calls[0]
+      expect(to).toBe('admin@example.com')
+      expect(subject).toBe('Ha fallado la tarea diaria de la web del Naira')
+      expect(text).toContain(que)
+      expect(text).toContain('domingo, 3 de enero de 2027')
+      expect(text).toContain('registros de Vercel')
+      expect(subject + text).not.toMatch(/@|Failed query|BLOB|Error|nventada/)
+      expect(resto).toEqual({})
+    })
+
+    test.each([undefined, '', '  '])(
+      'sin PANEL_ADMIN_EMAIL (%j) va a la cuenta del Naira',
+      async (valor) => {
+        vi.stubEnv('PANEL_ADMIN_EMAIL', valor)
+        fallaLaCopia()
+        await pedir()
+        expect(enviar.mock.calls.map(([{ to }]) => to)).toEqual(['naira@example.com'])
+      },
+    )
+
+    test.each([
+      [DOMINGO, 'fallida', LAS_DOS],
+      [LUNES, 'no toca', LIMPIEZA],
+    ])('sale aunque Payload no arranque (%s)', async (dia, copia, que) => {
+      ponerHora(dia)
+      vi.mocked(getPayload).mockRejectedValueOnce(new Error(`params: ${NOMBRE}`))
+      const respuesta = await pedir()
+      expect(respuesta.status).toBe(500)
+      expect(await respuesta.json()).toEqual({ limpieza: 'fallida', copia })
+      expect(enviar).toHaveBeenCalledTimes(1)
+      expect(enviar.mock.calls[0][0].text).toContain(que)
+      expect(escrito).toContain('ha fallado la limpieza')
+      expect(escrito).not.toContain(NOMBRE)
+    })
+
+    test('si la base o el correo no contestan, responde antes del límite de Vercel', async () => {
+      vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: DOMINGO })
+      vi.mocked(getPayload).mockReturnValueOnce(new Promise(() => {}))
+      enviar.mockReturnValue(new Promise(() => {}))
+      let respuesta: Response | undefined
+      void pedir().then((r) => (respuesta = r))
+      await vi.advanceTimersByTimeAsync(40_000)
+      expect(enviar).toHaveBeenCalledTimes(1)
+      expect(respuesta?.status).toBe(500)
+      expect(await respuesta!.json()).toEqual({ limpieza: 'fallida', copia: 'fallida' })
+      expect(vi.getTimerCount()).toBe(0)
+    })
+
+    test('si cada parte se queda colgada, tampoco se llega al límite', async () => {
+      vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: DOMINGO })
+      vi.spyOn(payload, 'delete').mockReturnValue(new Promise(() => {}) as never)
+      vi.spyOn(payload.db.drizzle, 'transaction').mockReturnValue(new Promise(() => {}) as never)
+      enviar.mockReturnValue(new Promise(() => {}))
+      let respuesta: Response | undefined
+      void pedir().then((r) => (respuesta = r))
+      await vi.advanceTimersByTimeAsync((maxDuration - 20) * 1000)
+      expect(respuesta?.status).toBe(500)
+      expect(enviar.mock.calls[0][0].text).toContain(LAS_DOS)
+    })
+
+    test('si el correo no sale, queda registrado sin datos y sigue siendo un 500', async () => {
+      fallaLaCopia()
+      enviar.mockRejectedValue(
+        Object.assign(new Error('Rechazado admin@example.com'), { code: 'EAUTH' }),
+      )
+      const respuesta = await pedir()
+      expect(respuesta.status).toBe(500)
+      expect(await respuesta.json()).toEqual({ limpieza: 'hecha', copia: 'fallida' })
+      expect(escrito).toContain('EAUTH')
+      expect(escrito).not.toContain('@example.com')
+    })
+
+    test('sin contraseña de Gmail también se responde 500, y queda dicho', async () => {
+      vi.stubEnv('GMAIL_APP_PASSWORD', '')
+      fallaLaCopia()
+      expect((await pedir()).status).toBe(500)
+      expect(escrito).toContain('Falta GMAIL_APP_PASSWORD')
+    })
   })
 
   test.each([

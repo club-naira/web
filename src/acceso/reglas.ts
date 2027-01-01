@@ -1,8 +1,8 @@
 import type { Access, Where } from 'payload'
 
-import { esCuentaNaira } from './cuenta'
+import { puedeAdministrar } from './cuenta'
 
-export const soloNaira: Access = ({ req }) => esCuentaNaira(req.user)
+export const soloQuienAdministra: Access = ({ req }) => puedeAdministrar(req.user)
 
 export const conSesion: Access = ({ req }) => Boolean(req.user)
 

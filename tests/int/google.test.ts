@@ -7,7 +7,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi 
 
 import { GET as entrar } from '@/app/acceso/google/route'
 import { GET as volver } from '@/app/acceso/google/retorno/route'
+import { resolverEntrada } from '@/acceso/entrar'
 import { type Google, irAGoogle, verificarIdToken, volverDeGoogle } from '@/acceso/google'
+import { crearCookieSesion } from '@/acceso/sesion'
 
 import { pedirApi, prepararPayload } from './preparar'
 
@@ -204,8 +206,43 @@ describe('el retorno', () => {
     idToken = await firmar({ nonce, ...cambios })
     const respuesta = await volverDeGoogle(payload, retorno({ code: 'x', state }, cookie), google)
     expect(respuesta.headers.get('Location')).toBe('/panel/login?error=sin-acceso')
-    expect(respuesta.headers.get('Set-Cookie')).not.toContain('payload-token')
     expect((await payload.count({ collection: 'personas' })).totalDocs).toBe(1)
+  })
+
+  const anaPersona = async () =>
+    (await resolverEntrada(payload, { correo: 'ana@example.com', verificado: true }))!
+
+  test('quien no tiene acceso cierra la sesión que hubiera abierta', async () => {
+    const abierta = await crearCookieSesion(payload, await anaPersona())
+    const { cookie, state, nonce } = ida()
+    idToken = await firmar({ nonce, email: 'nadie@example.com' })
+    const respuesta = await volverDeGoogle(
+      payload,
+      retorno({ code: 'x', state }, `${cookie}; ${abierta.split(';')[0]}`),
+      google,
+    )
+    expect(respuesta.headers.get('Location')).toBe('/panel/login?error=sin-acceso')
+    const [, cerrada] = respuesta.headers.getSetCookie()
+    expect(cerrada).toMatch(/^payload-token=;/)
+    expect(Date.parse(/Expires=([^;]+)/.exec(cerrada)![1])).toBeLessThan(Date.now())
+    const donde = (galleta: string) =>
+      galleta.split('; ').filter((parte) => !/^(payload-token|Expires)=/.test(parte))
+    expect(donde(cerrada)).toEqual(donde(abierta))
+  })
+
+  test('sin un state válido, o si se cancela, la sesión abierta se queda', async () => {
+    const abierta = (await crearCookieSesion(payload, await anaPersona())).split(';')[0]
+    const { cookie, state, nonce } = ida()
+    idToken = await firmar({ nonce, email: 'nadie@example.com' })
+    for (const peticion of [
+      retorno({ code: 'x', state: 'otro' }, `${cookie}; ${abierta}`),
+      retorno({ code: 'x', state }, abierta),
+      retorno({ error: 'access_denied', state }, `${cookie}; ${abierta}`),
+    ]) {
+      const respuesta = await volverDeGoogle(payload, peticion, google)
+      expect(String(respuesta.headers.getSetCookie())).not.toContain('payload-token')
+    }
+    expect(peticionDeToken).toBeUndefined()
   })
 
   describe('si algo falla', () => {

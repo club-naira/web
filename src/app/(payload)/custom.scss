@@ -80,3 +80,31 @@
 #card-fotos .card__actions {
   display: none;
 }
+
+.entrar-google {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.5rem;
+
+  &__aviso {
+    padding: 1rem 1.25rem;
+    border: 2px solid var(--theme-error-500);
+    border-radius: var(--style-radius-s);
+    background-color: var(--theme-error-100);
+    color: var(--theme-elevation-1000);
+    // En el panel, 1rem son 12 o 13 px.
+    font-size: 16px;
+    line-height: 1.5;
+    text-align: center;
+    text-wrap: balance;
+
+    p {
+      margin: 0;
+    }
+
+    p + p {
+      margin-top: 0.5rem;
+    }
+  }
+}

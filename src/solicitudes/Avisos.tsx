@@ -1,6 +1,6 @@
 import type { Payload } from 'payload'
 
-import { esCuentaNaira } from '@/acceso/cuenta'
+import { puedeAdministrar } from '@/acceso/cuenta'
 
 import { mesesAntes } from './limpiar'
 
@@ -21,7 +21,7 @@ export async function resumenSolicitudes(payload: Payload, ahora: Date) {
 type Props = { payload: Payload; user?: { email?: string | null } | null }
 
 export async function AvisoSolicitudes({ payload, user }: Props) {
-  if (!esCuentaNaira(user)) return null
+  if (!puedeAdministrar(user)) return null
   const { nuevas, porBorrar } = await resumenSolicitudes(payload, new Date())
   if (!nuevas) return null
   return (

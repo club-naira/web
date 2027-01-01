@@ -1,11 +1,15 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 
 import config from '@payload-config'
-import { getPayload } from 'payload'
+import { getPayload, type Payload } from 'payload'
 
 import { crearCopia, guardarCopia } from '@/copias/copiar'
+import { conLimite } from '@/limite'
+import { registrarError } from '@/registro'
 import { limpiarSolicitudes } from '@/solicitudes/limpiar'
 import { diaEnCanarias } from '@/web/fechas'
+
+import { avisarFallo, type Parte } from './avisarFallo'
 
 export const maxDuration = 120
 
@@ -24,22 +28,35 @@ const responder = (cuerpo: object, status: number) =>
 export async function GET(request: Request) {
   if (!autorizada(request)) return responder({ error: 'No autorizado' }, 401)
 
-  const payload = await getPayload({ config })
   const ahora = new Date()
-  const intentar = async (nombre: string, tarea: () => Promise<unknown>) => {
+  // Los cuatro límites suman menos que maxDuration: si Vercel cortase antes, no habría aviso.
+  const arranque = conLimite(getPayload({ config }), 20_000, 'PAYLOAD_SIN_RESPUESTA')
+  const intentar = async (
+    nombre: Parte,
+    limite: number,
+    tarea: (payload: Payload) => Promise<unknown>,
+  ) => {
     try {
-      await tarea()
+      await conLimite(tarea(await arranque), limite, 'TAREA_SIN_RESPUESTA')
       return 'hecha'
     } catch (error) {
-      payload.logger.error({ err: error, msg: `Tarea diaria: ha fallado la ${nombre}` })
+      registrarError(error, `Tarea diaria: ha fallado la ${nombre}`)
       return 'fallida'
     }
   }
 
-  const limpieza = await intentar('limpieza', () => limpiarSolicitudes(payload, ahora))
+  const limpieza = await intentar('limpieza', 15_000, (payload) =>
+    limpiarSolicitudes(payload, ahora),
+  )
   const esDomingo = new Date(diaEnCanarias(ahora)).getUTCDay() === 0
   const copia = esDomingo
-    ? await intentar('copia', async () => guardarCopia(await crearCopia(payload), ahora))
+    ? await intentar('copia', 65_000, async (payload) =>
+        guardarCopia(await crearCopia(payload), ahora),
+      )
     : 'no toca'
-  return responder({ limpieza, copia }, [limpieza, copia].includes('fallida') ? 500 : 200)
+
+  const resultado = { limpieza, copia }
+  const fallidas = (['limpieza', 'copia'] as const).filter((p) => resultado[p] === 'fallida')
+  if (fallidas.length) await avisarFallo(fallidas, ahora)
+  return responder(resultado, fallidas.length ? 500 : 200)
 }

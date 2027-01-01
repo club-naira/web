@@ -1,8 +1,8 @@
 import { type AccessArgs, jwtSign, type Payload } from 'payload'
-import { beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
-import { claveCorreo, esCuentaNaira } from '@/acceso/cuenta'
-import { asegurarCuentaNaira, resolverEntrada } from '@/acceso/entrar'
+import { claveCorreo, puedeAdministrar } from '@/acceso/cuenta'
+import { asegurarCuentasFijas, resolverEntrada } from '@/acceso/entrar'
 import { publicadoOConSesion } from '@/acceso/reglas'
 import { crearCookieSesion } from '@/acceso/sesion'
 import type { Persona } from '@/payload-types'
@@ -11,9 +11,11 @@ import { pedirApi, prepararPayload } from './preparar'
 
 let payload: Payload
 let naira: Persona
+let admin: Persona
 let ana: Persona
 let berta: Persona
 let cookieNaira: string
+let cookieAdmin: string
 let cookieAna: string
 
 beforeAll(async () => {
@@ -23,8 +25,9 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await payload.db.pool.query('delete from personas')
-  await asegurarCuentaNaira(payload)
-  naira = (await payload.find({ collection: 'personas' })).docs[0]
+  await asegurarCuentasFijas(payload)
+  naira = (await entrar('naira@example.com'))!
+  admin = (await entrar('admin@example.com'))!
   ana = await payload.create({
     collection: 'personas',
     data: { nombre: 'Ana', email: 'Ana.Ruiz@Gmail.com' },
@@ -34,10 +37,23 @@ beforeEach(async () => {
     data: { nombre: 'Berta', email: 'berta@example.com' },
   })
   cookieNaira = await crearCookieSesion(payload, naira)
+  cookieAdmin = await crearCookieSesion(payload, admin)
   cookieAna = await crearCookieSesion(payload, ana)
 })
 
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
+
+const entrar = (correo: string) => resolverEntrada(payload, { correo, verificado: true })
+
 const buscar = (id: number) => payload.findByID({ collection: 'personas', id, disableErrors: true })
+
+// Cada una puede con lo suyo: su propio id se iguala para comparar.
+const permisos = async (cookie: string, { id }: Persona) => {
+  const { cuerpo } = await pedirApi('GET', '/access', { cookie })
+  return JSON.parse(JSON.stringify(cuerpo.collections).replaceAll(`"equals":${id}}`, '"equals":0}'))
+}
 
 const firmar = (fieldsToSign: Record<string, unknown>, secret = payload.secret, dura = 60) =>
   jwtSign({ fieldsToSign, secret, tokenExpiration: dura }).then(
@@ -56,17 +72,30 @@ describe('la clave del correo', () => {
     expect(claveCorreo('na.ira@gmail.com@example.com')).toBe('na.ira@gmail.com@example.com')
   })
 
-  test('reconoce la cuenta del Naira y nunca a nadie si no está configurada', () => {
-    expect(esCuentaNaira({ email: ' NAIRA@example.com' })).toBe(true)
-    expect(esCuentaNaira({ email: 'otra@example.com' })).toBe(false)
-    expect(esCuentaNaira(null)).toBe(false)
-    const correo = process.env.PANEL_OWNER_EMAIL
-    process.env.PANEL_OWNER_EMAIL = ''
-    try {
-      expect(esCuentaNaira({ email: '' })).toBe(false)
-      expect(esCuentaNaira({ email: 'naira@example.com' })).toBe(false)
-    } finally {
-      process.env.PANEL_OWNER_EMAIL = correo
+  test('administran la cuenta del Naira y la de administración, y nadie más', () => {
+    expect(puedeAdministrar({ email: ' NAIRA@example.com' })).toBe(true)
+    expect(puedeAdministrar({ email: ' ADMIN@example.com' })).toBe(true)
+    expect(puedeAdministrar({ email: 'otra@example.com' })).toBe(false)
+    expect(puedeAdministrar({ email: null })).toBe(false)
+    expect(puedeAdministrar(null)).toBe(false)
+  })
+
+  test.each(['PANEL_OWNER_EMAIL', 'PANEL_ADMIN_EMAIL'])(
+    '%s se compara como los correos de Gmail',
+    (variable) => {
+      vi.stubEnv(variable, ' Inventada.Prueba@Gmail.com ')
+      expect(puedeAdministrar({ email: 'inventadaprueba+x@gmail.com' })).toBe(true)
+      expect(puedeAdministrar({ email: 'inventada.prueba@example.com' })).toBe(false)
+    },
+  )
+
+  test.each([undefined, '', '  '])('sin configurar (%j), no administra nadie', (valor) => {
+    vi.stubEnv('PANEL_ADMIN_EMAIL', valor)
+    expect(puedeAdministrar({ email: 'admin@example.com' })).toBe(false)
+    expect(puedeAdministrar({ email: 'naira@example.com' })).toBe(true)
+    vi.stubEnv('PANEL_OWNER_EMAIL', valor)
+    for (const email of ['naira@example.com', '', '  ', 'undefined']) {
+      expect(puedeAdministrar({ email })).toBe(false)
     }
   })
 
@@ -164,7 +193,7 @@ describe('por la API', () => {
       expect((await pedirApi(metodo, ruta, { cookie: cookieAna, datos })).estado).toBe(403)
     }
     expect(await buscar(berta.id)).toMatchObject({ nombre: 'Berta', email: berta.email })
-    expect((await payload.count({ collection: 'personas' })).totalDocs).toBe(3)
+    expect((await payload.count({ collection: 'personas' })).totalDocs).toBe(4)
   })
 
   test('una persona normal no puede cambiar su propio correo', async () => {
@@ -176,18 +205,33 @@ describe('por la API', () => {
     expect((await buscar(ana.id))?.email).toBe(ana.email)
   })
 
-  test('la cuenta del Naira añade, ve, cambia y quita personas', async () => {
-    const alta = await pedirApi('POST', '/personas', {
-      cookie: cookieNaira,
-      datos: { nombre: 'Carla', email: 'carla@example.com' },
-    })
-    expect(alta.estado).toBe(201)
-    const ruta = `/personas/${alta.cuerpo.doc.id}`
-    const lista = await pedirApi('GET', '/personas', { cookie: cookieNaira })
-    expect(lista.cuerpo.totalDocs).toBe(4)
-    const datos = { email: 'carla2@example.com' }
-    expect((await pedirApi('PATCH', ruta, { cookie: cookieNaira, datos })).estado).toBe(200)
-    expect((await pedirApi('DELETE', ruta, { cookie: cookieNaira })).estado).toBe(200)
+  test.each(['naira@example.com', 'admin@example.com'])(
+    '%s añade, ve, cambia y quita personas',
+    async (correo) => {
+      const cookie = await crearCookieSesion(payload, (await entrar(correo))!)
+      const alta = await pedirApi('POST', '/personas', {
+        cookie,
+        datos: { nombre: 'Carla', email: 'carla@example.com' },
+      })
+      expect(alta.estado).toBe(201)
+      const ruta = `/personas/${alta.cuerpo.doc.id}`
+      const lista = await pedirApi('GET', '/personas', { cookie })
+      expect(lista.cuerpo.totalDocs).toBe(5)
+      const datos = { email: 'carla2@example.com' }
+      expect((await pedirApi('PATCH', ruta, { cookie, datos })).estado).toBe(200)
+      expect((await pedirApi('DELETE', ruta, { cookie })).estado).toBe(200)
+    },
+  )
+
+  test('la cuenta de administración tiene los mismos permisos que la del Naira', async () => {
+    const deNaira = await permisos(cookieNaira, naira)
+    expect(deNaira.personas).toMatchObject({ create: true, delete: true })
+    expect(deNaira.solicitudes).toMatchObject({ read: true, delete: true })
+    expect(await permisos(cookieAdmin, admin)).toEqual(deNaira)
+
+    const deAna = await permisos(cookieAna, ana)
+    expect(deAna.personas).not.toHaveProperty('create')
+    expect(deAna).not.toHaveProperty('solicitudes')
   })
 
   test('las entradas con contraseña de Payload están cerradas', async () => {
@@ -208,53 +252,152 @@ describe('por la API', () => {
   })
 })
 
-describe('la cuenta del Naira', () => {
-  test('nadie borra la cuenta del Naira', async () => {
-    const ruta = `/personas/${naira.id}`
-    expect((await pedirApi('DELETE', ruta, { cookie: cookieNaira })).estado).toBe(403)
-    expect((await pedirApi('DELETE', ruta, { cookie: cookieAna })).estado).toBe(403)
-    await pedirApi('DELETE', `/personas?where[id][equals]=${naira.id}`, { cookie: cookieNaira })
-    await expect(
-      payload.delete({ collection: 'personas', id: naira.id, overrideAccess: true }),
-    ).rejects.toThrow('no se puede borrar')
-    expect(await buscar(naira.id)).toMatchObject({ email: naira.email })
+describe.each([
+  ['la cuenta del Naira', 'naira@example.com'],
+  ['la cuenta de administración', 'admin@example.com'],
+])('%s', (cual, correo) => {
+  let fija: Persona
+
+  beforeEach(async () => {
+    fija = (await entrar(correo))!
   })
 
-  test('nadie cambia el correo de la cuenta del Naira', async () => {
-    const ruta = `/personas/${naira.id}`
+  const varias = () => `/personas?where[id][in]=${fija.id},${berta.id}`
+
+  test('nadie la borra', async () => {
+    for (const cookie of [cookieNaira, cookieAdmin]) {
+      const { estado, cuerpo } = await pedirApi('DELETE', `/personas/${fija.id}`, { cookie })
+      expect(estado).toBe(403)
+      expect(cuerpo.errors[0].message).toBe(`No se puede borrar ${cual}`)
+    }
+    expect((await pedirApi('DELETE', `/personas/${fija.id}`, { cookie: cookieAna })).estado).toBe(
+      403,
+    )
+    await expect(
+      payload.delete({ collection: 'personas', id: fija.id, overrideAccess: true }),
+    ).rejects.toThrow('No se puede borrar')
+    expect(await buscar(fija.id)).toMatchObject({ email: fija.email })
+  })
+
+  test('tampoco al borrar varias a la vez', async () => {
+    for (const cookie of [cookieNaira, cookieAdmin]) {
+      const { cuerpo } = await pedirApi('DELETE', varias(), { cookie })
+      expect(JSON.stringify(cuerpo.errors)).toContain(`No se puede borrar ${cual}`)
+      expect(await buscar(fija.id)).toMatchObject({ email: fija.email })
+    }
+    expect(await buscar(berta.id)).toBeNull()
+  })
+
+  test('nadie cambia su correo, ni cambiando varias a la vez', async () => {
+    const ruta = `/personas/${fija.id}`
     const datos = { email: 'otra@example.com' }
-    expect((await pedirApi('PATCH', ruta, { cookie: cookieNaira, datos })).estado).toBe(403)
+    for (const cookie of [cookieNaira, cookieAdmin]) {
+      const { estado, cuerpo } = await pedirApi('PATCH', ruta, { cookie, datos })
+      expect(estado).toBe(403)
+      expect(cuerpo.errors[0].message).toBe(`No se puede cambiar el correo de ${cual}`)
+      await pedirApi('PATCH', `/personas?where[id][equals]=${fija.id}`, { cookie, datos })
+      await pedirApi('PATCH', varias(), { cookie, datos })
+      expect(await buscar(fija.id)).toMatchObject({ email: fija.email })
+    }
     expect((await pedirApi('PATCH', ruta, { cookie: cookieAna, datos })).estado).toBe(403)
     await expect(
-      payload.update({ collection: 'personas', id: naira.id, data: datos, overrideAccess: true }),
-    ).rejects.toThrow('no se puede cambiar')
-    expect(await buscar(naira.id)).toMatchObject({ email: naira.email })
+      payload.update({ collection: 'personas', id: fija.id, data: datos, overrideAccess: true }),
+    ).rejects.toThrow('No se puede cambiar el correo')
+    expect(await buscar(fija.id)).toMatchObject({ email: fija.email })
   })
 
   test('puede cambiarse el nombre', async () => {
-    const { estado } = await pedirApi('PATCH', `/personas/${naira.id}`, {
-      cookie: cookieNaira,
-      datos: { nombre: 'El Naira', email: naira.email },
+    const { estado } = await pedirApi('PATCH', `/personas/${fija.id}`, {
+      cookie: await crearCookieSesion(payload, fija),
+      datos: { nombre: 'Otro nombre', email: fija.email },
     })
     expect(estado).toBe(200)
   })
 
-  test('al arrancar sin la cuenta del Naira, se crea una sola vez', async () => {
-    await payload.db.pool.query('delete from personas')
-    await payload.config.onInit!(payload)
-    await payload.config.onInit!(payload)
-    const { docs } = await payload.find({ collection: 'personas' })
-    expect(docs.map(({ email }) => email)).toEqual(['naira@example.com'])
-  })
-
-  test('si dos servidores arrancan a la vez, el segundo no falla', async () => {
+  test('si dos servidores la crean a la vez, el segundo no falla', async () => {
     const antes = await payload.count({ collection: 'personas' })
     const vacia = await payload.find({ collection: 'personas', where: { id: { equals: 0 } } })
-    const buscarAntes = vi.spyOn(payload, 'find').mockResolvedValueOnce(vacia)
-    await payload.config.onInit!(payload)
-    expect(buscarAntes.mock.calls.filter(([a]) => a.collection === 'personas')).toHaveLength(2)
-    buscarAntes.mockRestore()
+    const buscarDeVerdad = payload.find
+    let veces = 0
+    const buscarAntes = vi.spyOn(payload, 'find').mockImplementation(((opciones: never) => {
+      const esta = JSON.stringify(opciones).includes(correo) && ++veces === 1
+      return esta ? Promise.resolve(vacia) : buscarDeVerdad.call(payload, opciones)
+    }) as never)
+    try {
+      await payload.config.onInit!(payload)
+    } finally {
+      buscarAntes.mockRestore()
+    }
+    expect(veces).toBe(2)
     expect(await payload.count({ collection: 'personas' })).toEqual(antes)
+  })
+})
+
+describe('al arrancar', () => {
+  const arrancar = async () => {
+    await payload.config.onInit!(payload)
+    await payload.config.onInit!(payload)
+    const { docs } = await payload.find({ collection: 'personas', sort: 'id' })
+    return docs.map(({ nombre, email }) => [nombre, email])
+  }
+
+  test('las dos cuentas se crean una sola vez, cada una con su nombre', async () => {
+    await payload.db.pool.query('delete from personas')
+    expect(await arrancar()).toEqual([
+      ['Club Naira', 'naira@example.com'],
+      ['Administración', 'admin@example.com'],
+    ])
+  })
+
+  test.each([undefined, '', '  ', 'naira@example.com', ' NAIRA@example.com'])(
+    'con PANEL_ADMIN_EMAIL %j no se crea una de más',
+    async (valor) => {
+      vi.stubEnv('PANEL_ADMIN_EMAIL', valor)
+      await payload.db.pool.query('delete from personas')
+      expect(await arrancar()).toEqual([['Club Naira', 'naira@example.com']])
+    },
+  )
+
+  test('si ya era una persona normal, conserva su ficha y pasa a administrar', async () => {
+    const cookie = await crearCookieSesion(payload, berta)
+    expect((await pedirApi('GET', '/personas', { cookie })).cuerpo.totalDocs).toBe(1)
+    vi.stubEnv('PANEL_ADMIN_EMAIL', 'BERTA@example.com')
+    await arrancar()
+    expect(await entrar('berta@example.com')).toMatchObject({ id: berta.id, nombre: 'Berta' })
+    expect((await pedirApi('GET', '/personas', { cookie })).cuerpo.totalDocs).toBe(4)
+  })
+})
+
+describe.each([
+  ['cambia', 'nueva@example.com'],
+  ['se vacía', ''],
+  ['se quita', undefined],
+])('si PANEL_ADMIN_EMAIL %s', (_, valor) => {
+  beforeEach(() => {
+    vi.stubEnv('PANEL_ADMIN_EMAIL', valor)
+  })
+
+  test('quien administraba queda como una persona normal, con la sesión abierta', async () => {
+    const cookie = cookieAdmin
+    const lista = await pedirApi('GET', '/personas', { cookie })
+    expect(lista.cuerpo.docs.map(({ id }: Persona) => id)).toEqual([admin.id])
+    const datos = { nombre: 'Intrusa', email: 'intrusa@example.com' }
+    for (const [metodo, ruta] of [
+      ['POST', '/personas'],
+      ['PATCH', `/personas/${admin.id}`],
+      ['PATCH', `/personas?where[id][equals]=${berta.id}`],
+      ['DELETE', `/personas/${berta.id}`],
+      ['DELETE', `/personas?where[id][equals]=${berta.id}`],
+    ]) {
+      expect((await pedirApi(metodo, ruta, { cookie, datos })).estado).toBe(403)
+    }
+    expect(await permisos(cookie, admin)).toEqual(await permisos(cookieAna, ana))
+  })
+
+  test('la cuenta del Naira ya la puede borrar', async () => {
+    const ruta = `/personas/${admin.id}`
+    expect((await pedirApi('DELETE', ruta, { cookie: cookieNaira })).estado).toBe(200)
+    expect(await buscar(admin.id)).toBeNull()
   })
 })
 
@@ -276,7 +419,7 @@ describe('la sesión', () => {
       403,
     )
     expect(await buscar(ana.id)).toBeNull()
-    expect((await payload.count({ collection: 'personas' })).totalDocs).toBe(2)
+    expect((await payload.count({ collection: 'personas' })).totalDocs).toBe(3)
   })
 
   test('si se cambia el correo de una ficha, la cookie anterior deja de valer', async () => {
@@ -321,6 +464,6 @@ describe('la sesión', () => {
       expect((await pedirApi('POST', '/personas', peticion)).estado).toBe(403)
       expect((await pedirApi('DELETE', `/personas/${ana.id}`, peticion)).estado).toBe(403)
     }
-    expect((await payload.count({ collection: 'personas' })).totalDocs).toBe(3)
+    expect((await payload.count({ collection: 'personas' })).totalDocs).toBe(4)
   })
 })

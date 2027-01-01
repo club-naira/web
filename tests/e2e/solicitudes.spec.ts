@@ -66,7 +66,7 @@ test('la lista se filtra por estado y se ordena por fecha, sin buscar por datos 
   await expect(fila).toBeVisible()
 })
 
-test('la cuenta del Naira la encuentra, pide el IBAN y la marca como tramitada', async ({
+test('quien administra la encuentra, pide el IBAN y la marca como tramitada', async ({
   context,
   page,
 }) => {

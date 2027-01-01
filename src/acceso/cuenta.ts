@@ -4,8 +4,17 @@ export function claveCorreo(correo: string): string {
   return gmail ? `${gmail[1].replaceAll('.', '')}@${gmail[2]}` : limpio
 }
 
-export function esCuentaNaira(user: { email?: string | null } | null | undefined): boolean {
-  const naira = process.env.PANEL_OWNER_EMAIL
-  if (!naira || !user?.email) return false
-  return claveCorreo(user.email) === claveCorreo(naira)
+export const CUENTAS_FIJAS = [
+  { variable: 'PANEL_OWNER_EMAIL', nombre: 'Club Naira', cual: 'la cuenta del Naira' },
+  { variable: 'PANEL_ADMIN_EMAIL', nombre: 'Administración', cual: 'la cuenta de administración' },
+] as const
+
+type Usuario = { email?: unknown } | null | undefined
+
+export function cuentaFija(user: Usuario) {
+  const clave = typeof user?.email === 'string' && claveCorreo(user.email)
+  if (!clave) return undefined
+  return CUENTAS_FIJAS.find(({ variable }) => claveCorreo(process.env[variable] ?? '') === clave)
 }
+
+export const puedeAdministrar = (user: Usuario): boolean => Boolean(cuentaFija(user))

@@ -46,20 +46,29 @@ test('el panel y la API siguen dando sus propios errores', async ({ request }) =
   expect(await (await request.get('/panel/no-existe')).text()).not.toContain('Ir al inicio')
 })
 
-test('si falla la base, la página de error sale en español', async ({ page }) => {
+async function conLaBaseCaida(probar: (url: string, escrito: () => string) => Promise<void>) {
   const url = 'http://localhost:3101'
   const servidor = spawn(
     process.execPath,
     ['node_modules/next/dist/bin/next', 'start', '--port', '3101'],
-    {
-      env: { ...process.env, DATABASE_URL: 'postgres://naira:naira@127.0.0.1:1/naira_test' },
-      stdio: 'ignore',
-    },
+    { env: { ...process.env, DATABASE_URL: 'postgres://naira:naira@127.0.0.1:1/naira_test' } },
   )
+  let escrito = ''
+  for (const salida of [servidor.stdout, servidor.stderr]) {
+    salida.on('data', (trozo) => (escrito += trozo))
+  }
   try {
     await expect(async () => {
-      expect((await page.request.get(`${url}/robots.txt`)).status()).toBe(200)
+      expect((await fetch(`${url}/robots.txt`)).status).toBe(200)
     }).toPass()
+    await probar(url, () => escrito)
+  } finally {
+    servidor.kill()
+  }
+}
+
+test('si falla la base, la página de error sale en español', async ({ page }) => {
+  await conLaBaseCaida(async (url) => {
     // Una dirección sin página guardada obliga a consultar la base.
     expect((await page.goto(`${url}/noticias/sin-base-${Date.now()}`))!.status()).toBe(500)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Algo ha fallado')
@@ -69,7 +78,19 @@ test('si falla la base, la página de error sale en español', async ({ page }) 
       '',
     )
     await expect(page.getByRole('link', { name: 'Ir al inicio' })).toHaveAttribute('href', '/')
-  } finally {
-    servidor.kill()
-  }
+  })
+})
+
+test('si falla la base, la tarea diaria responde 500 e intenta avisar por correo', async () => {
+  await conLaBaseCaida(async (url, escrito) => {
+    const respuesta = await fetch(`${url}/cron/diario`, {
+      headers: { Authorization: `Bearer ${process.env.CRON_SECRET}` },
+    })
+    expect(respuesta.status).toBe(500)
+    expect((await respuesta.json()).limpieza).toBe('fallida')
+    await expect.poll(escrito).toContain('Tarea diaria: ha fallado la limpieza')
+    // En pruebas no hay contraseña de Gmail: llegar a este aviso es llegar a enviarlo.
+    await expect.poll(escrito).toContain('Falta GMAIL_APP_PASSWORD')
+    expect(escrito()).not.toContain('@example.com')
+  })
 })

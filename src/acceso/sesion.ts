@@ -1,6 +1,6 @@
 import { jwtVerify } from 'jose'
 import { type AuthStrategy, jwtSign, type Payload } from 'payload'
-import { generatePayloadCookie, parseCookies } from 'payload/shared'
+import { generateExpiredPayloadCookie, generatePayloadCookie, parseCookies } from 'payload/shared'
 
 import type { Persona } from '@/payload-types'
 
@@ -19,6 +19,12 @@ export async function crearCookieSesion(payload: Payload, persona: Persona): Pro
     token,
   }) as string
 }
+
+export const cookieSesionCerrada = (payload: Payload): string =>
+  generateExpiredPayloadCookie({
+    collectionAuthConfig: payload.collections.personas.config.auth,
+    cookiePrefix: payload.config.cookiePrefix,
+  }) as string
 
 // El navegador siempre manda Origin al escribir; si falta, solo se admite leer.
 function origenPermitido(headers: Headers, payload: Payload, metodo?: string): boolean {

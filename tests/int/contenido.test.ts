@@ -2,7 +2,7 @@ import config from '@payload-config'
 import { handleEndpoints, type Payload } from 'payload'
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
 
-import { asegurarCuentaNaira, resolverEntrada } from '@/acceso/entrar'
+import { asegurarCuentasFijas, resolverEntrada } from '@/acceso/entrar'
 import { crearCookieSesion } from '@/acceso/sesion'
 import { asegurarPaginas, PAGINAS } from '@/colecciones/Paginas'
 import { revalidarWeb } from '@/web/revalidar'
@@ -31,7 +31,15 @@ const texto = (frase: string) => ({
         version: 1,
         direction: null,
         children: [
-          { type: 'text', text: frase, format: 0, detail: 0, mode: 'normal', style: '', version: 1 },
+          {
+            type: 'text',
+            text: frase,
+            format: 0,
+            detail: 0,
+            mode: 'normal',
+            style: '',
+            version: 1,
+          },
         ],
       },
     ],
@@ -70,7 +78,7 @@ const leer = async (ruta: string) => {
 beforeAll(async () => {
   payload = await prepararPayload()
   payload.logger.level = 'fatal'
-  await asegurarCuentaNaira(payload)
+  await asegurarCuentasFijas(payload)
   await asegurarPaginas(payload)
   await payload.create({
     collection: 'personas',
@@ -141,7 +149,9 @@ describe('la dirección', () => {
       `/noticias/versions?where[parent][equals]=${borrador.id}&sort=createdAt&limit=50`,
       { cookie: ana },
     )
-    const antigua = versiones.cuerpo.docs.find((v: { version: { titulo: string } }) => v.version.titulo === 'Torrijas')
+    const antigua = versiones.cuerpo.docs.find(
+      (v: { version: { titulo: string } }) => v.version.titulo === 'Torrijas',
+    )
     const r = await pedirApi('POST', `/noticias/versions/${antigua.id}?draft=true`, { cookie: ana })
     expect(r.estado, JSON.stringify(r.cuerpo)).toBe(200)
     expect((await cambiar(ruta, noticia('Distinto'))).slug).toBe('torrijas-en-el-naira')
