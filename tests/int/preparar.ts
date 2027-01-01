@@ -18,6 +18,9 @@ export async function prepararPayload(): Promise<Payload> {
   return payload
 }
 
+// Suelto o entre comillas: dentro de una hora, un identificador o una línea de código sale por casualidad.
+export const FINAL_DEL_IBAN = /(?<![\w:.-])1332(?![\w:.-])/
+
 type Peticion = {
   cookie?: string
   datos?: unknown

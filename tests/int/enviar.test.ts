@@ -6,7 +6,7 @@ import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import { enviar, enviarSinJavaScript } from '@/app/(web)/hazte-socia/enviar'
 import { asegurarPaginas } from '@/colecciones/Paginas'
 
-import { prepararPayload } from './preparar'
+import { FINAL_DEL_IBAN, prepararPayload } from './preparar'
 
 const alResponder: (() => Promise<void>)[] = []
 vi.mock('next/server', () => ({
@@ -67,7 +67,8 @@ beforeEach(async () => {
 
 afterEach(() => {
   vi.restoreAllMocks()
-  expect(escrito).not.toMatch(/Apellidez|Ficticia|example\.com|1332|600 000/)
+  expect(escrito).not.toMatch(/Apellidez|Ficticia|example\.com|600 000/)
+  expect(escrito).not.toMatch(FINAL_DEL_IBAN)
 })
 
 test('avisa una sola vez, después de responder, aunque se envíe dos veces a la vez', async () => {

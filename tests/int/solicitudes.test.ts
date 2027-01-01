@@ -14,7 +14,7 @@ import { ibanValido, normalizarIban } from '@/solicitudes/iban'
 import { limpiarSolicitudes, mesesAntes } from '@/solicitudes/limpiar'
 import { AUTORIZACIONES, type DatosSolicitud, validarSolicitud } from '@/solicitudes/validar'
 
-import { pedirApi, prepararPayload } from './preparar'
+import { FINAL_DEL_IBAN, pedirApi, prepararPayload } from './preparar'
 
 const IBAN = 'ES9121000418450200051332'
 const AHORA = new Date('2026-12-30T12:00:00.000Z')
@@ -106,11 +106,11 @@ const sinDatos = (texto: string) => {
     '600 000 123',
     '600000123',
     IBAN,
-    '1332',
     'v1.',
   ]) {
     expect(texto).not.toContain(dato)
   }
+  expect(texto).not.toMatch(FINAL_DEL_IBAN)
 }
 
 const filas = async () =>

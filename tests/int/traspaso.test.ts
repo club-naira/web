@@ -89,9 +89,11 @@ afterEach(() => vi.restoreAllMocks())
 
 describe('con una base nueva', () => {
   let resultado: Awaited<ReturnType<typeof traspasar>>
+  let habia: number
 
   beforeAll(async () => {
     await baseNueva()
+    habia = (await ficheros()).length
     resultado = await lanzar()
   })
 
@@ -165,7 +167,7 @@ describe('con una base nueva', () => {
       expect([mimeType, sizes?.pequena?.mimeType]).toEqual(['image/webp', 'image/webp'])
       expect(sizes?.pequena?.width).toBe(800)
     }
-    expect(await ficheros()).toHaveLength(12)
+    expect((await ficheros()).length - habia).toBe(12)
   })
 
   test('las páginas y actividades entran como borrador', async () => {
