@@ -201,6 +201,7 @@ test.describe('en la portada', () => {
 })
 
 test('escribir deprisa con autoguardados lentos no avisa de nada', async ({ page }) => {
+  test.setTimeout(60_000)
   await page.goto('/panel/collections/noticias/create')
   await expect(page).toHaveURL(/\/noticias\/\d+/)
   const id = Number(page.url().match(/noticias\/(\d+)/)![1])
@@ -215,6 +216,8 @@ test('escribir deprisa con autoguardados lentos no avisa de nada', async ({ page
     if (turno === 1) await new Promise((listo) => setTimeout(listo, 2500))
     await ruta.fulfill({ response: respuesta })
   })
+  // Hasta que el formulario está listo el campo está desactivado, y `pressSequentially` no espera.
+  await expect(page.locator('#field-titulo')).toBeEditable()
   // Payload autoguarda tras dos segundos sin cambios.
   let frase = ''
   for (const trozo of [
