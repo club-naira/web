@@ -167,6 +167,9 @@ describe('el proxy', () => {
     ['/vista-previa', false],
     ['/_next/static/x.js', false],
     ['/simbolo.png', false],
+    ['/estatico/letra.woff2', false],
+    ['/estatico/fotos/grupo.webp', false],
+    ['/estatico-inventado', true],
     ['/robots.txt', false],
   ])('%s → pasa por él: %s', (url, pasa) =>
     expect(pasaPorElProxy({ config, url, nextConfig: {} })).toBe(pasa),

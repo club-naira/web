@@ -122,7 +122,11 @@ test('el panel, la API y las rutas internas no pasan por las direcciones antigua
   page,
   request,
 }) => {
-  expect((await request.get('/simbolo.png')).headers()['content-type']).toBe('image/png')
+  const icono = (await (await request.get('/contacto')).text()).match(
+    /<link rel="icon" href="([^"]+)"/,
+  )
+  expect(icono?.[1]).toBe('/simbolo.png')
+  expect((await request.get(icono![1])).headers()['content-type']).toBe('image/png')
   expect((await request.get('/robots.txt')).status()).toBe(200)
   expect((await request.get('/api/no-existe/nada')).headers()['content-type']).toContain('json')
   for (const ruta of ['/panel', '/panel/', '/panel/collections/noticias']) {

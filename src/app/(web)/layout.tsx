@@ -8,6 +8,7 @@ import './estilo.css'
 
 export const metadata: Metadata = {
   title: { default: 'Club Naira', template: '%s · Club Naira' },
+  icons: '/simbolo.png',
   description: 'Web del Club Naira: noticias, actividades y horarios.',
 }
 

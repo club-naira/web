@@ -5,7 +5,7 @@ import { destinoAntiguo } from './web/redirigir'
 
 export const config = {
   matcher:
-    '/((?!(?:panel|api|acceso|cron|vista-previa|_next)(?:/|$)|robots\\.txt$|simbolo\\.png$).*)',
+    '/((?!(?:panel|api|acceso|cron|vista-previa|estatico|_next)(?:/|$)|robots\\.txt$|simbolo\\.png$).*)',
 }
 
 const FIJAS = new Set(['/', '/horarios', '/contacto', ...PAGINAS.map(({ slug }) => `/${slug}`)])
