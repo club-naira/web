@@ -521,8 +521,6 @@ test.describe('con documentos PDF', () => {
       where: { slug: { equals: 'cookies' } },
     })
     const { id } = paginas[0]
-    // Payload toma la versión más antigua por la última, y si era un autoguardado apaga «Publicar».
-    await payload.db.deleteVersions({ collection: 'paginas', where: { parent: { equals: id } } })
     const data = { titulo: 'Cookies', documentos: docs, _status: 'published' as const }
     await payload.update({ collection: 'paginas', id, data })
     await page.goto(`/panel/collections/paginas/${id}`)

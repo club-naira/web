@@ -144,6 +144,34 @@ test('publicar una noticia con seis fotos y verla en la web', async ({ page }) =
   expect(await sinDesbordar(page)).toBe(true)
 })
 
+test('en una página ya publicada, un cambio enciende «Publicar» sin recargar', async ({ page }) => {
+  const { docs } = await payload.find({
+    collection: 'paginas',
+    where: { slug: { equals: 'cookies' } },
+  })
+  const { id } = docs[0]
+  await payload.db.deleteVersions({ collection: 'paginas', where: { parent: { equals: id } } })
+  const cambiar = (ruta: string, datos: object) =>
+    api(page.request, 'PATCH', `/paginas/${id}${ruta}`, datos)
+  // La más antigua es un autoguardado, como pasa al llegar a 20 versiones.
+  await cambiar('?draft=true&autosave=true', { titulo: 'Cookies 1', _status: 'draft' })
+  for (const titulo of ['Cookies 2', 'Cookies']) await cambiar('', { titulo, _status: 'published' })
+
+  await page.goto(`/panel/collections/paginas/${id}`)
+  const boton = page.locator('#action-save')
+  await expect(boton).toBeDisabled()
+  const guardado = page.waitForResponse(/paginas\/\d+\?.*autosave=true/)
+  await page.locator('#field-titulo').fill('Cookies 3')
+  await guardado
+  // Mientras se escribe está encendido siempre; el fallo lo apagaba al terminar de guardarse.
+  await page.waitForTimeout(1000)
+  await expect(boton).toBeEnabled()
+  await boton.click()
+  const publicado = async () => (await payload.findByID({ collection: 'paginas', id })).titulo
+  await expect.poll(publicado).toBe('Cookies 3')
+  await cambiar('', { titulo: 'Cookies', _status: 'published' })
+})
+
 test('la vista previa enseña el borrador con sesión y da 404 sin ella', async ({
   page,
   browser,

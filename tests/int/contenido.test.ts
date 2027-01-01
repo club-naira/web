@@ -361,13 +361,21 @@ describe('sin sesión', () => {
 
 describe('las páginas', () => {
   test('son nueve borradores, aunque dos servidores arranquen a la vez', async () => {
-    await payload.db.pool.query('delete from paginas')
+    await payload.db.pool.query('delete from _paginas_v; delete from paginas')
     await Promise.all([asegurarPaginas(payload), asegurarPaginas(payload)])
     await asegurarPaginas(payload)
     const { docs } = await payload.find({ collection: 'paginas', limit: 100 })
     expect(docs.map((d) => d.slug).sort()).toEqual(PAGINAS.map((p) => p.slug).sort())
     expect(docs).toHaveLength(9)
     expect(docs.every((d) => d._status === 'draft')).toBe(true)
+  })
+
+  test('la lista va por título, también la del panel', async () => {
+    const titulos = PAGINAS.map(({ titulo }) => titulo).sort((a, b) => a.localeCompare(b, 'es'))
+    for (const consulta of ['', '&draft=true']) {
+      const { cuerpo } = await pedirApi('GET', `/paginas?limit=50${consulta}`, { cookie: ana })
+      expect(cuerpo.docs.map(({ titulo }: { titulo: string }) => titulo)).toEqual(titulos)
+    }
   })
 
   test('nadie crea, duplica ni borra páginas, ni cambia su dirección', async () => {
@@ -383,6 +391,30 @@ describe('las páginas', () => {
     expect([doc.titulo, doc.slug]).toEqual(['Nuevo', slug])
   })
 })
+
+// El panel pide «la última versión» sin decir el orden, y de eso depende que se pueda publicar.
+test.each([
+  ['noticias', 'titulo'],
+  ['actividades', 'nombre'],
+  ['paginas', 'titulo'],
+] as const)(
+  'en %s, la primera versión que sale es la última guardada',
+  async (coleccion, campo) => {
+    const { id } =
+      coleccion === 'paginas'
+        ? (await payload.find({ collection: 'paginas', limit: 1 })).docs[0]
+        : await crear(coleccion, {}, '?draft=true')
+    for (const valor of ['Uno', 'Dos']) {
+      await cambiar(`/${coleccion}/${id}?draft=true`, { [campo]: valor, _status: 'draft' })
+    }
+    const { docs } = await payload.findVersions({
+      collection: coleccion,
+      where: { parent: { equals: id } },
+      limit: 1,
+    })
+    expect(docs[0].version).toMatchObject({ [campo]: 'Dos' })
+  },
+)
 
 describe('las comprobaciones', () => {
   const rechaza = async (ruta: string, datos: unknown, mensaje?: string) => {

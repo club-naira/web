@@ -38,7 +38,8 @@ export const Paginas: CollectionConfig = {
     delete: () => false,
   },
   versions: { maxPerDoc: 20, drafts: { autosave: true } },
-  defaultSort: 'id',
+  // No puede ser `id` ni `createdAt`: Payload ordena igual las versiones y tomaría la más antigua por la última.
+  defaultSort: 'titulo',
   hooks: { beforeOperation: [anotarBorrador], afterChange: [revalidarWeb] },
   fields: [
     { name: 'titulo', type: 'text', label: 'Título', required: true },
