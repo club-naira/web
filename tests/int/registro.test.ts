@@ -94,9 +94,12 @@ test('se conservan la restricción y la tabla, y se ignora una traza falsa en el
   })
 })
 
-test.each(['naira@example.com', 'admin@example.com'])(
-  'si falla la base al arrancar, el error no lleva el correo %s',
-  async (correo) => {
+test.each([
+  ['naira@example.com', 'PANEL_OWNER_EMAIL'],
+  ['admin@example.com', 'PANEL_ADMIN_EMAIL'],
+])(
+  'si falla la base al arrancar, el error no lleva el correo %s, pero dice que mires %s',
+  async (correo, variable) => {
     const buscar = payload.find
     vi.spyOn(payload, 'find').mockImplementation(((opciones: never) =>
       JSON.stringify(opciones).includes(correo)
@@ -106,5 +109,6 @@ test.each(['naira@example.com', 'admin@example.com'])(
     expect(error).toBeInstanceOf(Error)
     expect(inspect(error, { depth: 9 }) + escrito).not.toContain(correo)
     expect(escrito).toContain('No se pudo asegurar')
+    expect(error.message).toContain(variable)
   },
 )

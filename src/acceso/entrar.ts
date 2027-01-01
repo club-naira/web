@@ -33,9 +33,10 @@ export async function asegurarCuentasFijas(payload: Payload): Promise<void> {
         if (!(await existe())) throw error
       }
     } catch (error) {
-      payload.logger.error({ err: error, msg: `No se pudo asegurar ${cual}` })
+      const msg = `No se pudo asegurar ${cual} (${variable})`
+      payload.logger.error({ err: error, msg })
       // Sin la causa: un fallo de arranque llega entero a la consola de Next.
-      throw new Error(`No se pudo asegurar ${cual}`)
+      throw new Error(msg)
     }
   }
 }

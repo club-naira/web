@@ -1,10 +1,12 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
 
+import { CLAVE_DE_32_BYTES } from '@/entorno'
+
 const ALGORITMO = 'aes-256-gcm'
 
 function clave(): Buffer {
   const texto = process.env.CLAVE_IBAN?.trim() ?? ''
-  if (!/^[A-Za-z0-9+/]{43}=$/.test(texto)) {
+  if (!CLAVE_DE_32_BYTES.test(texto)) {
     throw new Error('CLAVE_IBAN tiene que ser de 32 bytes en base64')
   }
   return Buffer.from(texto, 'base64')

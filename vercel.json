@@ -1,5 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "pnpm comprobar && pnpm migrate && pnpm build",
   "regions": ["fra1"],
   "crons": [{ "path": "/cron/diario", "schedule": "0 4 * * *" }]
 }
