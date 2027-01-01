@@ -8,7 +8,7 @@ import { asegurarPaginas } from '@/colecciones/Paginas'
 import { carpetaDeArchivos } from '@/fotos/archivos'
 import { espacioUsado } from '@/fotos/EspacioUsado'
 import { direccionesAntiguas, leerCopia } from '@/traspaso/copia'
-import { LimiteSuperado, planear, traspasar } from '@/traspaso/traspasar'
+import { NoEmpieza, planear, traspasar } from '@/traspaso/traspasar'
 
 const salir = (mensaje: string): never => {
   console.error(mensaje)
@@ -76,7 +76,7 @@ try {
     `\nPara revisar a mano (${avisos.length}):\n${avisos.map((a) => `- ${a}`).join('\n')}`,
   )
 } catch (error) {
-  if (error instanceof LimiteSuperado) salir(`${error.message}. No se ha cambiado nada.`)
+  if (error instanceof NoEmpieza) salir(`${error.message}. No se ha cambiado nada.`)
   payload.logger.error({ err: error })
   salir('Se ha parado. Lo que ya ha entrado se queda: al repetirlo sigue por donde iba.')
 }

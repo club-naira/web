@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { readdir, readFile, rm } from 'node:fs/promises'
 import path from 'node:path'
 
+import { sql } from '@payloadcms/db-postgres'
 import {
   APIError,
   commitTransaction,
@@ -32,7 +33,7 @@ import {
 import { aBloques, decodificar, type Nodo, parrafo, textoDe, titular } from './texto'
 
 // Su mensaje no lleva datos: se puede enseñar.
-export class LimiteSuperado extends Error {}
+export class NoEmpieza extends Error {}
 
 const LIMITE_DE_ESCRITURAS = 1000
 const FOTOS_POR_FICHA = 40
@@ -196,29 +197,70 @@ async function borrarSueltos(req: PayloadRequest) {
   }
 }
 
-// La ficha y su apunte se guardan juntos: si se corta, no queda ninguno de los dos.
+// Un candado de sesión no vale con la dirección «-pooler» de Neon; uno de transacción, sí, y se
+// suelta solo si el proceso muere.
+async function reservar(payload: Payload) {
+  const cliente = await payload.db.pool.connect()
+  // Sin esto, perder la conexión tiraría el proceso; así falla la siguiente comprobación.
+  cliente.on('error', () => {})
+  const soltar = async () => {
+    await cliente.query('rollback').catch(() => {})
+    cliente.release(true)
+  }
+  try {
+    await cliente.query('begin')
+    const { rows } = await cliente.query(
+      "select pg_try_advisory_xact_lock(hashtext('traspaso')) as libre",
+    )
+    if (!rows[0].libre) {
+      throw new NoEmpieza('Ya hay otro traspaso en marcha: espera a que termine y repítelo')
+    }
+  } catch (error) {
+    await soltar()
+    throw error
+  }
+  // Además, mantiene viva la transacción: Neon corta las que pasan cinco minutos paradas.
+  return { comprobar: () => cliente.query('select 1'), soltar }
+}
+
+// Hasta el final de la transacción, quien guarde esa página espera; y si ya la estaba guardando, se
+// le espera: cada versión nueva bloquea la fila de su página.
+async function reservarPagina(req: PayloadRequest, id: number) {
+  const { sessions } = req.payload.db as unknown as {
+    sessions: Record<string, { db: { execute: (consulta: unknown) => Promise<unknown> } }>
+  }
+  await sessions[String(await req.transactionID)].db.execute(
+    sql`select 1 from paginas where id = ${id} for update`,
+  )
+}
+
+// La ficha y su apunte se guardan juntos: si se corta o no hay ficha, no queda ninguno de los dos.
 async function apuntando(
   payload: Payload,
   clave: string,
   coleccion: string,
   context: RequestContext,
-  crear: (req: PayloadRequest) => Promise<{ id: number }>,
-): Promise<number> {
+  crear: (req: PayloadRequest) => Promise<{ id: number } | undefined>,
+): Promise<number | undefined> {
   const req = await createLocalReq({ context: { ...context, sinRevalidar: true } }, payload)
   await initTransaction(req)
+  let guardada = false
   try {
-    const { id } = await crear(req)
+    const ficha = await crear(req)
+    if (!ficha) return
     await payload.create({
       collection: 'traspaso',
-      data: { clave, destino: `${coleccion}/${id}` },
+      data: { clave, destino: `${coleccion}/${ficha.id}` },
       req,
     })
     await commitTransaction(req)
-    return id
-  } catch (error) {
-    await killTransaction(req)
-    await borrarSueltos(req)
-    throw error
+    guardada = true
+    return ficha.id
+  } finally {
+    if (!guardada) {
+      await killTransaction(req)
+      await borrarSueltos(req)
+    }
   }
 }
 
@@ -229,12 +271,26 @@ const claveDeFoto = ({ huella }: Foto) => `fotos:${huella}`
 
 type Opciones = { limite?: number; contar?: (texto: string) => void }
 
-export async function traspasar(
+export async function traspasar(payload: Payload, plan: Plan, opciones: Opciones = {}) {
+  const reserva = await reservar(payload)
+  try {
+    return await traerlo(payload, plan, opciones, reserva.comprobar)
+  } finally {
+    await reserva.soltar()
+  }
+}
+
+async function traerlo(
   payload: Payload,
   { fichas, avisos: previos }: Plan,
-  { limite = LIMITE_DE_ESCRITURAS, contar = console.log }: Opciones = {},
+  { limite = LIMITE_DE_ESCRITURAS, contar = console.log }: Opciones,
+  comprobarReserva: () => Promise<unknown>,
 ) {
-  const avisos = [...previos]
+  const avisos: string[] = []
+  const avisar = (aviso: string) => {
+    avisos.push(aviso)
+    contar(`Aviso: ${aviso}`)
+  }
   const nuevas = { noticias: 0, paginas: 0, actividades: 0, fotos: 0 }
 
   const { docs } = await payload.find({ collection: 'traspaso', pagination: false })
@@ -250,40 +306,46 @@ export async function traspasar(
     `Quedan ${pendientes.length} de ${fichas.length} fichas y ${fotosPendientes.size} fotos: ${escrituras} escrituras en el almacén, como mucho (límite: ${limite})`,
   )
   if (escrituras > limite) {
-    throw new LimiteSuperado(`Harían falta ${escrituras} escrituras y el límite es ${limite}`)
+    throw new NoEmpieza(`Harían falta ${escrituras} escrituras y el límite es ${limite}`)
   }
+  previos.forEach(avisar)
 
   async function traerFoto(foto: Foto, slug: string): Promise<number | undefined> {
     const clave = claveDeFoto(foto)
     const destino = apuntado.get(clave)
     // Si el club la ha borrado, el propio campo de fotos la quita.
     if (destino) return Number(destino.split('/')[1])
+    await comprobarReserva()
     const data = await readFile(foto.ruta)
-    try {
-      const id = await apuntando(payload, clave, 'fotos', {}, (req) =>
-        payload.create({
+    const id = await apuntando(payload, clave, 'fotos', {}, async (req) => {
+      try {
+        return await payload.create({
           collection: 'fotos',
           data: {},
           file: { data, mimetype: 'image/jpeg', name: 'foto', size: data.length },
           req,
-        }),
-      )
-      apuntado.set(clave, `fotos/${id}`)
-      nuevas.fotos++
-      return id
-    } catch (error) {
-      if (!esRechazo(error)) throw error
-      avisos.push(`${slug}: la foto no se ha podido convertir: ${path.basename(foto.ruta)}`)
+        })
+      } catch (error) {
+        if (!esRechazo(error)) throw error
+      }
+    })
+    if (!id) {
+      avisar(`${slug}: la foto no se ha podido convertir: ${path.basename(foto.ruta)}`)
+      return
     }
+    apuntado.set(clave, `fotos/${id}`)
+    nuevas.fotos++
+    return id
   }
 
-  async function paginaSinTocar(slug: string): Promise<number | undefined> {
+  async function paginaSinTocar(slug: string, req?: PayloadRequest): Promise<number | undefined> {
     const donde = { collection: 'paginas', where: { slug: { equals: slug } } } as const
-    const [pagina] = (await payload.find({ ...donde, limit: 1, depth: 0 })).docs
+    const [pagina] = (await payload.find({ ...donde, limit: 1, depth: 0, req })).docs
     if (!pagina) throw new Error(`Falta la página fija «${slug}»`)
     const { totalDocs } = await payload.countVersions({
       collection: 'paginas',
       where: { parent: { equals: pagina.id } },
+      req,
     })
     return totalDocs > 1 || pagina._status === 'published' ? undefined : pagina.id
   }
@@ -291,8 +353,9 @@ export async function traspasar(
   for (const ficha of pendientes) {
     const { coleccion, slug, titulo, fecha, videos } = ficha
     const idDePagina = coleccion === 'paginas' ? await paginaSinTocar(slug) : undefined
+    const noSeToca = () => avisar(`${slug}: ya la ha cambiado alguien, no se toca`)
     if (coleccion === 'paginas' && !idDePagina) {
-      avisos.push(`${slug}: ya la ha cambiado alguien, no se toca`)
+      noSeToca()
       continue
     }
 
@@ -310,8 +373,12 @@ export async function traspasar(
     ])
 
     const context = coleccion === 'noticias' ? { direccion: slug } : {}
-    await apuntando(payload, claveDe(ficha), coleccion, context, async (req) => {
+    await comprobarReserva()
+    const id = await apuntando(payload, claveDe(ficha), coleccion, context, async (req) => {
       if (coleccion === 'paginas') {
+        await reservarPagina(req, idDePagina!)
+        // Pueden haberla cambiado mientras subían sus fotos.
+        if (!(await paginaSinTocar(slug, req))) return
         const data = { texto, fotos }
         return payload.update({ collection: 'paginas', id: idDePagina!, data, draft: true, req })
       }
@@ -326,10 +393,14 @@ export async function traspasar(
         req,
       })
       if (noticia.slug !== slug) {
-        avisos.push(`${slug}: esa dirección ya estaba cogida, entra como ${noticia.slug}`)
+        avisar(`${slug}: esa dirección ya estaba cogida, entra como ${noticia.slug}`)
       }
       return noticia
     })
+    if (!id) {
+      noSeToca()
+      continue
+    }
     nuevas[coleccion]++
     contar(`${coleccion}: ${slug} (${fotos.length} fotos)`)
   }

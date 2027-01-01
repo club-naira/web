@@ -1,10 +1,10 @@
-import { execFile } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { readdir, rm } from 'node:fs/promises'
 import path from 'node:path'
 
 import { revalidatePath } from 'next/cache.js'
-import type { Payload } from 'payload'
-import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
+import { createLocalReq, initTransaction, commitTransaction, type Payload } from 'payload'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { asegurarCuentasFijas, resolverEntrada } from '@/acceso/entrar'
 import { crearCookieSesion } from '@/acceso/sesion'
@@ -85,6 +85,7 @@ beforeAll(async () => {
 })
 afterAll(() => rm(carpeta, { recursive: true }))
 beforeEach(() => vi.mocked(revalidatePath).mockClear())
+afterEach(() => vi.restoreAllMocks())
 
 describe('con una base nueva', () => {
   let resultado: Awaited<ReturnType<typeof traspasar>>
@@ -250,7 +251,174 @@ test('si una dirección ya está cogida, la noticia entra con otra y lo dice', a
   expect(avisos.join('\n')).toMatch(/sin-fotos.*sin-fotos-2/)
 })
 
+const consulta = async (texto: string) => (await payload.db.pool.query(texto)).rows
+const CANDADO = "select pid from pg_locks where locktype = 'advisory' and granted"
+
+// Hace algo justo antes de que el traspaso cree la primera ficha que cumpla la condición.
+type Crear = Parameters<Payload['create']>[0]
+function antesDeCrear(cual: (opciones: Crear) => boolean, hacer: () => Promise<unknown>) {
+  const crear = payload.create.bind(payload)
+  let hecho = false
+  const espia = vi.spyOn(payload, 'create').mockImplementation((async (opciones: Crear) => {
+    if (!hecho && cual(opciones)) {
+      hecho = true
+      await hacer()
+    }
+    return crear(opciones)
+  }) as never)
+  return () => {
+    espia.mockRestore()
+    expect(hecho).toBe(true)
+  }
+}
+const alApuntar =
+  (clave: string) =>
+  ({ collection, data }: Crear) =>
+    collection === 'traspaso' && (data as { clave: string }).clave.startsWith(clave)
+
+describe('si alguien edita una página durante el traspaso', () => {
+  const suyo = aBloques('<p>Lo del club</p>', () => null).bloques
+  const editar = async (mas: object = {}) =>
+    payload.update({
+      collection: 'paginas',
+      id: (await pagina('quienes-somos')).id,
+      data: {
+        texto: {
+          root: {
+            type: 'root',
+            version: 1,
+            direction: null,
+            format: '',
+            indent: 0,
+            children: suyo,
+          },
+        },
+      },
+      draft: true,
+      autosave: true,
+      ...mas,
+    })
+  const loDelClub = async () => resumir((await pagina('quienes-somos')).texto)
+
+  beforeEach(baseNueva)
+
+  test('mientras suben sus fotos: no se pisa y se dice', async () => {
+    // La última foto en entrar es la de «quienes-somos».
+    let fotos = 0
+    const parar = antesDeCrear(
+      ({ collection }) => collection === 'fotos' && ++fotos === 7,
+      () => editar(),
+    )
+    const { avisos, nuevas } = await lanzar()
+    parar()
+    expect(await loDelClub()).toEqual(['paragraph: Lo del club'])
+    expect(avisos.join('\n')).toMatch(/quienes-somos: ya la ha cambiado alguien/)
+    expect(nuevas).toMatchObject({ paginas: 2, fotos: 6 })
+  })
+
+  test('si su guardado está a medias, lo espera y no lo pisa', async () => {
+    const req = await createLocalReq({}, payload)
+    await initTransaction(req)
+    await editar({ req })
+    let acabado = false
+    const traspaso = lanzar().finally(() => (acabado = true))
+    await vi.waitFor(
+      async () =>
+        expect(
+          acabado || (await consulta('select 1 from pg_locks where not granted')).length,
+        ).toBeTruthy(),
+      { timeout: 15_000, interval: 20 },
+    )
+    await commitTransaction(req)
+    const { avisos } = await traspaso
+    expect(await loDelClub()).toEqual(['paragraph: Lo del club'])
+    expect(avisos.join('\n')).toMatch(/quienes-somos: ya la ha cambiado alguien/)
+  })
+
+  test('si su guardado llega con la página ya reservada, espera y queda encima', async () => {
+    let edicion: Promise<unknown> | undefined
+    const parar = antesDeCrear(alApuntar('paginas:quienes-somos'), async () => {
+      edicion = editar()
+      await vi.waitFor(
+        async () =>
+          expect(await consulta('select 1 from pg_locks where not granted')).not.toEqual([]),
+        { timeout: 5000, interval: 20 },
+      )
+    })
+    await lanzar()
+    parar()
+    await edicion
+    expect(await loDelClub()).toEqual(['paragraph: Lo del club'])
+    const { docs } = await payload.findVersions({
+      collection: 'paginas',
+      where: { parent: { equals: (await pagina('quienes-somos')).id } },
+    })
+    expect(docs.map(({ version }) => version.texto && resumir(version.texto)[0])).toContain(
+      'paragraph: Un club.',
+    )
+  })
+})
+
+describe('un solo traspaso a la vez', () => {
+  test('el segundo se para sin tocar nada y el primero termina entero', async () => {
+    await baseNueva()
+    let segundo: unknown
+    const parar = antesDeCrear(
+      ({ collection }) => collection === 'fotos',
+      async () => {
+        segundo = await lanzar().catch((error: unknown) => error)
+      },
+    )
+    const { nuevas } = await lanzar()
+    parar()
+    expect(String(segundo)).toMatch(/Ya hay otro traspaso en marcha/)
+    expect(nuevas).toEqual({ noticias: 3, paginas: 3, actividades: 1, fotos: 6 })
+    expect(await consulta(CANDADO)).toEqual([])
+  })
+
+  test('si pierde la conexión que lo reserva, se para', async () => {
+    await baseNueva()
+    const parar = antesDeCrear(
+      ({ collection }) => collection === 'fotos',
+      () =>
+        consulta(
+          `select pg_terminate_backend(pid) from (${CANDADO}) as candado where pid <> pg_backend_pid()`,
+        ),
+    )
+    await expect(lanzar()).rejects.toThrow()
+    parar()
+    expect((await payload.count({ collection: 'traspaso' })).totalDocs).toBe(1)
+    await lanzar()
+    expect((await payload.count({ collection: 'fotos' })).totalDocs).toBe(6)
+  })
+
+  test('una foto buena que no se puede apuntar para el traspaso, no se descarta', async () => {
+    await baseNueva()
+    const { fichas } = await planear(await leerCopia(carpeta))
+    const clave = `fotos:${fichas[0].fotos[0].huella}`
+    const parar = antesDeCrear(alApuntar(clave), () =>
+      consulta(`insert into traspaso (clave, destino) values ('${clave}', 'fotos/0')`),
+    )
+    await expect(lanzar()).rejects.toMatchObject({ status: 400 })
+    parar()
+    expect((await payload.count({ collection: 'noticias' })).totalDocs).toBe(0)
+  })
+})
+
 describe('si se corta a la mitad', () => {
+  test('los avisos ya están en pantalla', async () => {
+    await baseNueva()
+    const dicho: string[] = []
+    const parar = antesDeCrear(alApuntar('noticias:taller-inventado'), () =>
+      Promise.reject(new Error('se ha cortado')),
+    )
+    await expect(lanzar({ contar: (texto) => dicho.push(texto) })).rejects.toThrow('se ha cortado')
+    parar()
+    expect(dicho.join('\n')).toMatch(/taller-inventado.*rota\.jpg/)
+    expect(dicho.join('\n')).toMatch(/taller-inventado.*no-esta/)
+    expect(dicho.join('\n')).toMatch(/excursion-inventada-3.*bases\.pdf/)
+  })
+
   // Falla al apuntar la enésima ficha: los ficheros ya están guardados.
   async function cortarAlApuntar(n: number) {
     const crear = payload.create.bind(payload)
@@ -432,6 +600,33 @@ describe('scripts/traspaso.ts', () => {
     expect([sinAlmacen.codigo, sinAlmacen.salida]).toEqual([1, expect.stringContaining('BLOB')])
     const conAlmacen = await ejecutar({ BLOB_READ_WRITE_TOKEN: 'vercel_blob_rw_prueba_inventado' })
     expect([conAlmacen.codigo, conAlmacen.salida]).toEqual([1, expect.stringContaining('BLOB')])
+  }, 60_000)
+
+  test('si se mata el proceso, suelta la reserva, deja los avisos y se puede repetir', async () => {
+    await baseNueva()
+    const cliente = await payload.db.pool.connect()
+    await cliente.query("begin; select 1 from paginas where slug = 'quienes-somos' for update")
+    try {
+      const proceso = spawn('pnpm', ['traspaso', '--copia', carpeta], { detached: true })
+      let salida = ''
+      proceso.stdout.on('data', (trozo) => (salida += trozo))
+      await vi.waitFor(
+        async () =>
+          expect(await consulta('select 1 from pg_locks where not granted')).not.toEqual([]),
+        { timeout: 30_000, interval: 50 },
+      )
+      expect(await consulta(CANDADO)).toHaveLength(1)
+      process.kill(-proceso.pid!, 'SIGKILL')
+      await vi.waitFor(async () => expect(await consulta(CANDADO)).toEqual([]), { timeout: 5000 })
+      expect(salida).toMatch(/taller-inventado.*rota\.jpg/)
+      expect(salida).toMatch(/excursion-inventada-3.*bases\.pdf/)
+    } finally {
+      await cliente.query('rollback')
+      cliente.release()
+    }
+    await lanzar()
+    expect((await payload.count({ collection: 'fotos' })).totalDocs).toBe(6)
+    expect(anchos((await pagina('quienes-somos')).fotos)).toEqual([ANCHOS.quinta])
   }, 60_000)
 
   test('en la base local lo trae todo y termina bien', async () => {
