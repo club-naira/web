@@ -2,7 +2,7 @@ import { APIError, type CollectionConfig } from 'payload'
 
 import { claveCorreo, cuentaFija, puedeAdministrar } from '@/acceso/cuenta'
 import { soloQuienAdministra } from '@/acceso/reglas'
-import { estrategiaNaira } from '@/acceso/sesion'
+import { estrategiaNaira, renovarSesion } from '@/acceso/sesion'
 
 export const Personas: CollectionConfig = {
   slug: 'personas',
@@ -27,6 +27,7 @@ export const Personas: CollectionConfig = {
     delete: soloQuienAdministra,
   },
   hooks: {
+    refresh: [renovarSesion],
     beforeValidate: [
       ({ data }) => ({
         ...data,

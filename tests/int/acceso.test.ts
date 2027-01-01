@@ -432,7 +432,8 @@ describe('la sesión', () => {
   })
 
   test('rechaza cookies falsas, caducadas o de otra colección', async () => {
-    const ficha = { id: ana.id, email: ana.email, collection: 'personas' }
+    const entrada = Math.floor(Date.now() / 1000)
+    const ficha = { id: ana.id, email: ana.email, collection: 'personas', entrada }
     expect((await yo(await firmar(ficha)))?.id).toBe(ana.id)
     expect(await yo(await firmar(ficha, 'otro-secreto'))).toBeNull()
     expect(await yo(await firmar(ficha, payload.secret, -10))).toBeNull()
@@ -455,6 +456,75 @@ describe('la sesión', () => {
     const vacia = salida.cabeceras.get('Set-Cookie')!
     expect(vacia).toMatch(/^payload-token=;/)
     expect(Date.parse(/Expires=([^;]+)/.exec(vacia)![1])).toBeLessThan(Date.now())
+  })
+
+  describe('dura como mucho 30 días desde que se entra con Google', () => {
+    const DIA = 86_400
+    const INICIO = Date.parse('2027-02-01T10:00:00Z') / 1000
+    const irA = (segundos: number) =>
+      vi.useFakeTimers({ toFake: ['Date'], now: (INICIO + segundos) * 1000 })
+    const leer = (cookie: string) =>
+      JSON.parse(Buffer.from(cookie.split(';')[0].split('.')[1], 'base64url').toString())
+    const renovar = (cookie: string, ruta = '/personas/refresh-token', datos?: object) =>
+      pedirApi('POST', ruta, { cookie, datos })
+
+    afterEach(() => void vi.useRealTimers())
+
+    test('renovándola sin parar, acaba el día 30', async () => {
+      irA(0)
+      let cookie = await crearCookieSesion(payload, ana)
+      expect(leer(cookie)).toMatchObject({ entrada: INICIO, exp: INICIO + 7 * DIA })
+      for (let dia = 5; dia < 30; dia += 5) {
+        irA(dia * DIA)
+        const { estado, cabeceras, cuerpo } = await renovar(cookie)
+        expect(estado, `día ${dia}`).toBe(200)
+        cookie = cabeceras.get('Set-Cookie')!
+        const exp = INICIO + Math.min(dia + 7, 30) * DIA
+        expect(leer(cookie)).toMatchObject({ id: ana.id, entrada: INICIO, exp })
+        expect(cuerpo.exp).toBe(exp)
+      }
+      irA(30 * DIA - 60)
+      expect((await yo(cookie))?.id).toBe(ana.id)
+      cookie = (await renovar(cookie)).cabeceras.get('Set-Cookie')!
+      expect(leer(cookie).exp).toBe(INICIO + 30 * DIA)
+      irA(30 * DIA + 1)
+      expect(await yo(cookie)).toBeNull()
+      expect((await renovar(cookie)).estado).toBe(403)
+      // Entrar otra vez empieza de nuevo.
+      expect((await yo(await crearCookieSesion(payload, ana)))?.id).toBe(ana.id)
+    })
+
+    test('sin el momento de la entrada, o si ya pasó, no vale aunque la firma sea buena', async () => {
+      irA(0)
+      const ficha = { id: ana.id, email: ana.email, collection: 'personas' }
+      expect(await yo(await firmar(ficha))).toBeNull()
+      expect(await yo(await firmar({ ...ficha, entrada: String(INICIO) }))).toBeNull()
+      expect(await yo(await firmar({ ...ficha, entrada: INICIO - 30 * DIA }))).toBeNull()
+      expect((await yo(await firmar({ ...ficha, entrada: INICIO - 29 * DIA })))?.id).toBe(ana.id)
+    })
+
+    test('ninguna dirección de Payload la cambia ni da otra sesión', async () => {
+      irA(0)
+      const cookie = await crearCookieSesion(payload, naira)
+      irA(DIA)
+      const datos = {
+        entrada: INICIO + DIA,
+        email: naira.email,
+        password: 'inventada',
+        token: 'inventado',
+        nombre: 'Club Naira',
+      }
+      const cambio = await pedirApi('PATCH', `/personas/${naira.id}`, { cookie, datos })
+      expect(cambio.estado).toBe(200)
+      const cuerpo = await renovar(cookie, '/personas/refresh-token?entrada=9999999999', datos)
+      expect(leer(cuerpo.cabeceras.get('Set-Cookie')!).entrada).toBe(INICIO)
+      for (const ruta of ['login', 'first-register', 'forgot-password', 'reset-password', 'unlock'])
+        expect(
+          (await renovar(cookie, `/personas/${ruta}`, datos)).cabeceras.get('Set-Cookie'),
+        ).toBe(null)
+      const mia = await pedirApi('GET', '/personas/me', { cookie })
+      expect(mia.cabeceras.get('Set-Cookie')).toBeNull()
+    })
   })
 
   test('otra web no puede hacer cambios con la cookie', async () => {
