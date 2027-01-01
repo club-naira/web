@@ -34,10 +34,15 @@ export const campoEdicion: TextField = {
   },
 }
 
-function marcaNueva(req: PayloadRequest, enviada: unknown, actual: unknown): string {
+const leer = (enviada: unknown) => {
   const aceptadas = String(enviada ?? '').split('/')
-  const propia = aceptadas.at(-1)
-  if (aceptadas.length < 2 || !propia) return randomUUID()
+  const propia = aceptadas.length > 1 && aceptadas.at(-1)
+  return { aceptadas, propia }
+}
+
+function marcaNueva(req: PayloadRequest, enviada: unknown, actual: unknown): string {
+  const { aceptadas, propia } = leer(enviada)
+  if (!propia) return randomUUID()
   if (aceptadas.includes(String(actual ?? ''))) return propia
   const message =
     'No se ha guardado: esto ha cambiado en otro sitio después de que lo abrieras. Copia lo que has escrito y vuelve a cargar la página.'
@@ -55,7 +60,7 @@ export const comprobarEdicion: CollectionBeforeChangeHook = async ({
   req,
 }) => {
   if (operation === 'create') {
-    return { ...data, edicion: String(data.edicion ?? '').split('/')[1] || randomUUID() }
+    return { ...data, edicion: leer(data.edicion).propia || randomUUID() }
   }
   const { id } = originalDoc
   await ejecutar(

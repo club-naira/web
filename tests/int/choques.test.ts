@@ -213,6 +213,16 @@ describe.each(Object.entries(FICHAS))('%s, con borradores', (_, preparar) => {
   })
 })
 
+test('una ficha nueva o duplicada desde el panel guarda la marca de quien la crea', async () => {
+  const datos = { titulo: 'Nueva', edicion: '/!/marca-de-ana' }
+  const nuevaFicha = await pedirApi('POST', '/noticias?draft=true', { cookie: ana, datos })
+  expect(nuevaFicha.cuerpo.doc.edicion).toBe('marca-de-ana')
+  const ficha = await FICHAS.Noticias()
+  const copia = await pedirApi('POST', `${ficha.ruta}/duplicate?draft=true`, { cookie: eva })
+  expect(copia.estado).toBe(200)
+  expect(copia.cuerpo.doc.edicion).not.toBe((await leer(ficha)).edicion)
+})
+
 const versionDe = async (tabla: string, campo: string, valor: string) =>
   (await consulta(`select id from ${tabla} where ${campo} = $1 order by id limit 1`, [valor]))[0].id
 
