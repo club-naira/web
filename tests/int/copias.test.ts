@@ -489,6 +489,8 @@ describe('recuperar', () => {
         destacada: { nombre: 'Campamento' },
       })
       expect((await datosClub()).correo).toBe('club@example.com')
+      const versiones = await payload.findGlobalVersions({ slug: 'horarios', depth: 0 })
+      expect(versiones.docs.map(({ version }) => version.filas?.length)).toEqual([2])
       expect(await pagina('quienes-somos')).toMatchObject({
         titulo: 'Quiénes somos',
         documentos: [{ titulo: 'Autorización' }],
@@ -618,7 +620,15 @@ describe('recuperar', () => {
       [
         'los horarios',
         () => payload.updateGlobal({ slug: 'horarios', data: { filas: [] } }),
-        `delete from horarios`,
+        `delete from horarios; delete from _horarios_v`,
+      ],
+      [
+        'una versión de los horarios, aunque ya no haya horarios',
+        async () => {
+          await payload.updateGlobal({ slug: 'horarios', data: { filas: [] } })
+          await consulta('delete from horarios')
+        },
+        `delete from _horarios_v`,
       ],
       [
         'una noticia en la papelera',

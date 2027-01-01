@@ -1,6 +1,12 @@
 import type { GlobalConfig, TextField } from 'payload'
 
 import { conSesion } from '@/acceso/reglas'
+import {
+  campoEdicion,
+  comprobarEdicionDeGlobal,
+  marcarRestaurado,
+  turnoDeGlobal,
+} from '@/campos/edicion'
 import { revalidarWeb } from '@/web/revalidar'
 
 const enlace = (name: string, label: string): TextField => ({
@@ -19,9 +25,15 @@ export const DatosClub: GlobalConfig = {
   label: 'Datos del club',
   typescript: { interface: 'DatosClub' },
   admin: { group: 'Páginas y datos', description: 'Salen en la página de contacto.' },
-  access: { read: () => true, update: conSesion },
-  hooks: { afterChange: [revalidarWeb] },
+  access: { read: () => true, readVersions: conSesion, update: conSesion },
+  versions: { max: 20 },
+  hooks: {
+    beforeOperation: [turnoDeGlobal],
+    beforeChange: [comprobarEdicionDeGlobal],
+    afterChange: [marcarRestaurado, revalidarWeb],
+  },
   fields: [
+    campoEdicion,
     { name: 'telefono', type: 'text', label: 'Teléfono', required: true },
     { name: 'direccion', type: 'textarea', label: 'Dirección', required: true },
     { name: 'correo', type: 'email', label: 'Correo', required: true },

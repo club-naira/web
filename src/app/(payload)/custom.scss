@@ -28,6 +28,26 @@
   }
 }
 
+.aviso-de-choque {
+  position: sticky;
+  // Debajo de la barra de «Publicar», que también se queda arriba.
+  top: calc(var(--doc-controls-height) + 0.5rem);
+  z-index: 4;
+  margin-bottom: 1.5rem;
+  padding: 1rem;
+  border: 2px solid var(--theme-error-500);
+  border-radius: var(--style-radius-s);
+  background-color: var(--theme-error-100);
+  color: var(--theme-elevation-1000);
+  // En el panel, 1rem son 12 o 13 px.
+  font-size: 16px;
+  line-height: 1.4;
+
+  p {
+    margin: 0 0 0.5rem;
+  }
+}
+
 .espacio-usado {
   margin-bottom: 1.5rem;
 

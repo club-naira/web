@@ -2,6 +2,7 @@ import type { Access, CollectionConfig, Where } from 'payload'
 
 import { conSesion } from '@/acceso/reglas'
 import { camposDireccion, noEnBlanco, ponerDireccion } from '@/campos/direccion'
+import { campoEdicion, comprobarEdicion } from '@/campos/edicion'
 import { campoFotos } from '@/campos/fotos'
 import { sinBorrados } from '@/campos/sinBorrados'
 import { campoTexto } from '@/campos/texto'
@@ -43,11 +44,12 @@ export const Actividades: CollectionConfig = {
   orderable: true,
   hooks: {
     beforeOperation: [anotarBorrador],
-    beforeChange: [ponerDireccion('nombre')],
+    beforeChange: [ponerDireccion('nombre'), comprobarEdicion],
     afterChange: [revalidarWeb],
     afterDelete: [revalidarWeb],
   },
   fields: [
+    campoEdicion,
     {
       name: 'nombre',
       type: 'text',

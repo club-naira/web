@@ -1,3 +1,5 @@
+import { AvisoDeChoque as AvisoDeChoque_3290e69a501f98de6b2cdebbf523f2d9 } from '../../../campos/AvisoDeChoque'
+import { SinDiferencias as SinDiferencias_c291dd765c89f6b5c8ad7b0ca27c6fce } from '../../../campos/SinDiferencias'
 import { RscEntryLexicalCell as RscEntryLexicalCell_44fe37237e0ebf4470c9990d8cb7b07e } from '@payloadcms/richtext-lexical/rsc'
 import { RscEntryLexicalField as RscEntryLexicalField_44fe37237e0ebf4470c9990d8cb7b07e } from '@payloadcms/richtext-lexical/rsc'
 import { LexicalDiffComponent as LexicalDiffComponent_44fe37237e0ebf4470c9990d8cb7b07e } from '@payloadcms/richtext-lexical/rsc'
@@ -22,6 +24,8 @@ import { VercelBlobClientUploadHandler as VercelBlobClientUploadHandler_16c82c5e
 
 /** @type import('payload').ImportMap */
 export const importMap = {
+  "/campos/AvisoDeChoque#AvisoDeChoque": AvisoDeChoque_3290e69a501f98de6b2cdebbf523f2d9,
+  "/campos/SinDiferencias#SinDiferencias": SinDiferencias_c291dd765c89f6b5c8ad7b0ca27c6fce,
   "@payloadcms/richtext-lexical/rsc#RscEntryLexicalCell": RscEntryLexicalCell_44fe37237e0ebf4470c9990d8cb7b07e,
   "@payloadcms/richtext-lexical/rsc#RscEntryLexicalField": RscEntryLexicalField_44fe37237e0ebf4470c9990d8cb7b07e,
   "@payloadcms/richtext-lexical/rsc#LexicalDiffComponent": LexicalDiffComponent_44fe37237e0ebf4470c9990d8cb7b07e,

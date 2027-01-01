@@ -1,6 +1,7 @@
 import type { CollectionConfig, Payload } from 'payload'
 
 import { conSesion, publicadoOConSesion } from '@/acceso/reglas'
+import { campoEdicion, comprobarEdicion } from '@/campos/edicion'
 import { campoFotos } from '@/campos/fotos'
 import { sinBorrados } from '@/campos/sinBorrados'
 import { campoTexto } from '@/campos/texto'
@@ -32,8 +33,13 @@ export const Paginas: CollectionConfig = {
   versions: { maxPerDoc: 20, drafts: { autosave: true } },
   // No puede ser `id` ni `createdAt`: Payload ordena igual las versiones y tomaría la más antigua por la última.
   defaultSort: 'titulo',
-  hooks: { beforeOperation: [anotarBorrador], afterChange: [revalidarWeb] },
+  hooks: {
+    beforeOperation: [anotarBorrador],
+    beforeChange: [comprobarEdicion],
+    afterChange: [revalidarWeb],
+  },
   fields: [
+    campoEdicion,
     { name: 'titulo', type: 'text', label: 'Título', required: true },
     {
       name: 'slug',

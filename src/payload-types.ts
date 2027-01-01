@@ -145,6 +145,7 @@ export interface PersonaAuthOperations {
  */
 export interface Noticia {
   id: number;
+  edicion?: string | null;
   titulo: string;
   /**
    * Se crea sola con el título. No cambia después de publicar.
@@ -225,6 +226,7 @@ export interface Foto {
 export interface Actividad {
   id: number;
   _order?: string | null;
+  edicion?: string | null;
   nombre: string;
   /**
    * Se crea sola con el título. No cambia después de publicar.
@@ -298,6 +300,7 @@ export interface Documento {
  */
 export interface Pagina {
   id: number;
+  edicion?: string | null;
   titulo: string;
   slug?: string | null;
   texto?: {
@@ -469,6 +472,7 @@ export interface PayloadMigration {
  * via the `definition` "noticias_select".
  */
 export interface NoticiasSelect<T extends boolean = true> {
+  edicion?: T;
   titulo?: T;
   slug?: T;
   publicada?: T;
@@ -487,6 +491,7 @@ export interface NoticiasSelect<T extends boolean = true> {
  */
 export interface ActividadesSelect<T extends boolean = true> {
   _order?: T;
+  edicion?: T;
   nombre?: T;
   slug?: T;
   publicada?: T;
@@ -507,6 +512,7 @@ export interface ActividadesSelect<T extends boolean = true> {
  * via the `definition` "paginas_select".
  */
 export interface PaginasSelect<T extends boolean = true> {
+  edicion?: T;
   titulo?: T;
   slug?: T;
   texto?: T;
@@ -667,6 +673,7 @@ export interface PayloadMigrationsSelect<T extends boolean = true> {
  */
 export interface Horario {
   id: number;
+  edicion?: string | null;
   filas?:
     | {
         grupo: 'primaria' | '1-2-eso' | '3-eso-bachillerato' | 'universitarias';
@@ -691,6 +698,7 @@ export interface Horario {
  */
 export interface Portada {
   id: number;
+  edicion?: string | null;
   frase: string;
   foto?: (number | null) | Foto;
   actividadDestacada?: (number | null) | Actividad;
@@ -705,6 +713,7 @@ export interface Portada {
  */
 export interface DatosClub {
   id: number;
+  edicion?: string | null;
   telefono: string;
   direccion: string;
   correo: string;
@@ -732,6 +741,7 @@ export interface DatosClub {
  * via the `definition` "horarios_select".
  */
 export interface HorariosSelect<T extends boolean = true> {
+  edicion?: T;
   filas?:
     | T
     | {
@@ -751,6 +761,7 @@ export interface HorariosSelect<T extends boolean = true> {
  * via the `definition` "portada_select".
  */
 export interface PortadaSelect<T extends boolean = true> {
+  edicion?: T;
   frase?: T;
   foto?: T;
   actividadDestacada?: T;
@@ -763,6 +774,7 @@ export interface PortadaSelect<T extends boolean = true> {
  * via the `definition` "datos-club_select".
  */
 export interface DatosClubSelect<T extends boolean = true> {
+  edicion?: T;
   telefono?: T;
   direccion?: T;
   correo?: T;

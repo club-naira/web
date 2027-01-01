@@ -2,6 +2,7 @@ import type { CollectionConfig } from 'payload'
 
 import { conSesion, publicadoYFueraDeLaPapelera } from '@/acceso/reglas'
 import { camposDireccion, noEnBlanco, ponerDireccion } from '@/campos/direccion'
+import { campoEdicion, comprobarEdicion } from '@/campos/edicion'
 import { campoFotos } from '@/campos/fotos'
 import { campoTexto } from '@/campos/texto'
 import { diaEnCanarias } from '@/web/fechas'
@@ -42,11 +43,12 @@ export const Noticias: CollectionConfig = {
   defaultSort: '-fecha',
   hooks: {
     beforeOperation: [anotarBorrador],
-    beforeChange: [ponerDireccion('titulo')],
+    beforeChange: [ponerDireccion('titulo'), comprobarEdicion],
     afterChange: [revalidarWeb],
     afterDelete: [revalidarWeb],
   },
   fields: [
+    campoEdicion,
     {
       name: 'titulo',
       type: 'text',

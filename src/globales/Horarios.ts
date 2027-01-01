@@ -1,6 +1,12 @@
 import type { GlobalConfig, TextFieldSingleValidation } from 'payload'
 
 import { conSesion } from '@/acceso/reglas'
+import {
+  campoEdicion,
+  comprobarEdicionDeGlobal,
+  marcarRestaurado,
+  turnoDeGlobal,
+} from '@/campos/edicion'
 import { OPCIONES_DE_GRUPO } from '@/campos/grupos'
 import { revalidarWeb } from '@/web/revalidar'
 
@@ -27,9 +33,15 @@ export const Horarios: GlobalConfig = {
     group: 'La web',
     description: 'Una fila por grupo. Si un grupo no tiene horario, la web dirá «Pregúntanos».',
   },
-  access: { read: () => true, update: conSesion },
-  hooks: { afterChange: [revalidarWeb] },
+  access: { read: () => true, readVersions: conSesion, update: conSesion },
+  versions: { max: 20 },
+  hooks: {
+    beforeOperation: [turnoDeGlobal],
+    beforeChange: [comprobarEdicionDeGlobal],
+    afterChange: [marcarRestaurado, revalidarWeb],
+  },
   fields: [
+    campoEdicion,
     {
       name: 'filas',
       type: 'array',

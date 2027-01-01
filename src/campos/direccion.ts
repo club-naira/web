@@ -24,15 +24,20 @@ const aDireccion = (texto: string) =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '')
 
-// Hasta el final de la transacción: quien llegue a la vez espera y ve lo que se ha escrito.
-export async function esperarTurno(req: PayloadRequest, clave: string) {
+type Consulta = ReturnType<typeof sql>
+
+export async function ejecutar(req: PayloadRequest, consulta: Consulta) {
   const id = await req.transactionID
   if (!id) return
   const db = req.payload.db as unknown as {
-    sessions: Record<string, { db: { execute: (consulta: unknown) => Promise<unknown> } }>
+    sessions: Record<string, { db: { execute: (consulta: Consulta) => Promise<unknown> } }>
   }
-  await db.sessions[id]?.db.execute(sql`select pg_advisory_xact_lock(hashtext(${clave}))`)
+  await db.sessions[id]?.db.execute(consulta)
 }
+
+// Hasta el final de la transacción: quien llegue a la vez espera y ve lo que se ha escrito.
+export const esperarTurno = (req: PayloadRequest, clave: string) =>
+  ejecutar(req, sql`select pg_advisory_xact_lock(hashtext(${clave}))`)
 
 async function direccionLibre(
   req: PayloadRequest,
