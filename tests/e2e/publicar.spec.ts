@@ -379,5 +379,6 @@ test('una página fija publicada sale en el menú con su PDF, y la portada desta
 
   await page.goto('/vista-previa?salir')
   await api(page.request, 'PATCH', '/paginas/1', { _status: 'draft' })
-  await noExiste(page, '/quienes-somos')
+  await page.goto('/quienes-somos')
+  await expect(page).toHaveURL('/')
 })

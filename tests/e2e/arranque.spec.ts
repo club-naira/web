@@ -31,7 +31,7 @@ test('mientras la web no sea pública, los buscadores no entran', async ({ reque
 })
 
 test('una dirección que no existe responde en español y con el menú', async ({ page }) => {
-  for (const ruta of ['/foo/bar', '/wp-content/uploads/a.pdf']) {
+  for (const ruta of ['/foo', '/foo/bar', '/wp-content/a.pdf']) {
     expect((await page.goto(ruta))!.status(), ruta).toBe(404)
     await expect(page.locator('html')).toHaveAttribute('lang', 'es')
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Página no encontrada')

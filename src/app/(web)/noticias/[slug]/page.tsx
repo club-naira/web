@@ -1,9 +1,10 @@
 import type { Metadata } from 'next'
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 
 import { noticia } from '@/web/consultas'
 import { fechaLarga } from '@/web/fechas'
 import { Galeria, Texto } from '@/web/piezas'
+import { destinoAntiguo } from '@/web/redirigir'
 
 type Props = { params: Promise<{ slug: string }> }
 
@@ -20,8 +21,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function Noticia({ params }: Props) {
-  const ficha = await noticia((await params).slug)
-  if (!ficha) notFound()
+  const { slug } = await params
+  const ficha = await noticia(slug)
+  if (!ficha) {
+    // Su enlace antiguo sigue llegando aquí aunque el club la retire.
+    if (destinoAntiguo(`/${slug}`) === `/noticias/${slug}`) redirect('/noticias')
+    notFound()
+  }
   return (
     <article>
       <h1>{ficha.titulo}</h1>

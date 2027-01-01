@@ -8,6 +8,8 @@ const dirname = path.dirname(__filename)
 
 const nextConfig: NextConfig = {
   agentRules: false,
+  // La barra final la quita `src/proxy.ts`: con ella se reconoce «/hazte-socia/», de la web antigua.
+  skipTrailingSlashRedirect: true,
   // En desarrollo, Next escribiría los argumentos: aquí, los datos de una familia.
   logging: { serverFunctions: false },
   headers: async () =>

@@ -15,6 +15,7 @@ import { Noticias } from './colecciones/Noticias'
 import { asegurarPaginas, Paginas } from './colecciones/Paginas'
 import { Personas } from './colecciones/Personas'
 import { Solicitudes } from './colecciones/Solicitudes'
+import { Traspaso } from './colecciones/Traspaso'
 import { SUBIDA } from './fotos/limites'
 import { DatosClub } from './globales/DatosClub'
 import { Horarios } from './globales/Horarios'
@@ -62,7 +63,7 @@ export default buildConfig({
   telemetry: false,
   logger: registro,
   email: configurarCorreo(),
-  collections: [Noticias, Actividades, Paginas, Fotos, Documentos, Solicitudes, Personas],
+  collections: [Noticias, Actividades, Paginas, Fotos, Documentos, Solicitudes, Personas, Traspaso],
   globals: [Horarios, Portada, DatosClub],
   onInit: async (payload) => {
     await asegurarCuentasFijas(payload)

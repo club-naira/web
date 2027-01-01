@@ -74,6 +74,7 @@ export interface Config {
     documentos: Documento;
     solicitudes: Solicitud;
     personas: Persona;
+    traspaso: Traspaso;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
     'payload-preferences': PayloadPreference;
@@ -88,6 +89,7 @@ export interface Config {
     documentos: DocumentosSelect<false> | DocumentosSelect<true>;
     solicitudes: SolicitudesSelect<false> | SolicitudesSelect<true>;
     personas: PersonasSelect<false> | PersonasSelect<true>;
+    traspaso: TraspasoSelect<false> | TraspasoSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
     'payload-preferences': PayloadPreferencesSelect<false> | PayloadPreferencesSelect<true>;
@@ -371,6 +373,17 @@ export interface Persona {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "traspaso".
+ */
+export interface Traspaso {
+  id: number;
+  clave: string;
+  destino: string;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
  */
 export interface PayloadKv {
@@ -593,6 +606,16 @@ export interface PersonasSelect<T extends boolean = true> {
   nombre?: T;
   email?: T;
   claveCorreo?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "traspaso_select".
+ */
+export interface TraspasoSelect<T extends boolean = true> {
+  clave?: T;
+  destino?: T;
   updatedAt?: T;
   createdAt?: T;
 }

@@ -84,12 +84,12 @@ export const ponerDireccion =
       })) as { slug?: string; publicada?: boolean } | null
       if (actual?.publicada) return { ...data, slug: actual.slug, publicada: true }
     }
-    const titulo: string | undefined = data[fuente] ?? anterior?.[fuente]
+    // El traspaso conserva la dirección que ya tenía la noticia.
+    const titulo = (req.context.direccion ?? data[fuente] ?? anterior?.[fuente]) as
+      string | undefined
     return {
       ...data,
-      slug: titulo?.trim()
-        ? await direccionLibre(req, coleccion, titulo, anterior?.id)
-        : null,
+      slug: titulo?.trim() ? await direccionLibre(req, coleccion, titulo, anterior?.id) : null,
       publicada: data._status === 'published',
     }
   }

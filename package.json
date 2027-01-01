@@ -12,6 +12,7 @@
     "payload": "cross-env NODE_OPTIONS=--no-deprecation payload",
     "migrate": "cross-env NODE_OPTIONS=--no-deprecation payload migrate",
     "recuperar": "cross-env NODE_OPTIONS=--no-deprecation payload run scripts/recuperar.ts --",
+    "traspaso": "cross-env NODE_OPTIONS=--no-deprecation payload run scripts/traspaso.ts --",
     "generate:importmap": "cross-env NODE_OPTIONS=--no-deprecation payload generate:importmap",
     "generate:types": "cross-env NODE_OPTIONS=--no-deprecation payload generate:types",
     "test": "pnpm run test:int && pnpm run test:e2e",

@@ -1,6 +1,7 @@
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { existsSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import { setTimeout as pausa } from 'node:timers/promises'
 import type { Payload } from 'payload'
 import sharp from 'sharp'
@@ -8,8 +9,12 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vit
 
 import { resolverEntrada } from '@/acceso/entrar'
 import { crearCookieSesion } from '@/acceso/sesion'
+import { asegurarPaginas } from '@/colecciones/Paginas'
 import { urlFoto } from '@/fotos/urlFoto'
+import { leerCopia } from '@/traspaso/copia'
+import { planear, traspasar } from '@/traspaso/traspasar'
 
+import { copiaInventada } from '../fixtures/copiaInventada'
 import { foto, fotoConGps, pdf } from '../fixtures/imagenes'
 import { pedirApi, prepararPayload } from './preparar'
 
@@ -207,4 +212,51 @@ test('si tampoco se puede limpiar, queda anotado sin datos personales', async ()
   const apunte = apuntes.find(({ msg }) => msg === SIN_LIMPIAR)
   expect(apunte?.ficheros).toMatch(/^[0-9a-f-]{36}\.webp [0-9a-f-]{36}-800x800\.webp$/)
   expect(JSON.stringify(apunte)).not.toMatch(/luc/i)
+})
+
+describe('el traspaso de la web antigua', () => {
+  let carpeta: string
+  let plan: Awaited<ReturnType<typeof planear>>
+  const lanzar = () => traspasar(payload, plan, { contar: () => {} })
+
+  beforeAll(async () => {
+    fallaAlBorrar = false
+    await payload.delete({ collection: 'fotos', where: { id: { exists: true } } })
+    await asegurarPaginas(payload)
+    carpeta = await copiaInventada()
+    plan = await planear(await leerCopia(carpeta))
+  })
+  afterAll(() => rm(carpeta, { recursive: true }))
+
+  test.each([1, 2, 4])('si falla el envío %i, para sin dejar ficheros sueltos', async (n) => {
+    fallaAlGuardar = n
+    const antes = await cuantasFotos()
+    await expect(lanzar()).rejects.toThrow()
+    await pausa(500)
+    expect(guardados.size).toBe(((await cuantasFotos()) - antes) * 2)
+  })
+
+  test('si no se puede apuntar, borra lo que acaba de enviar', async () => {
+    const antes = await cuantasFotos()
+    const crear = payload.create.bind(payload)
+    const espia = vi
+      .spyOn(payload, 'create')
+      .mockImplementation(((opciones: Parameters<typeof crear>[0]) =>
+        opciones.collection === 'traspaso'
+          ? Promise.reject(new Error('se ha cortado'))
+          : crear(opciones)) as never)
+    await expect(lanzar()).rejects.toThrow('se ha cortado')
+    espia.mockRestore()
+    expect(recibidos).toBe(2)
+    expect(guardados.size).toBe(0)
+    expect(await cuantasFotos()).toBe(antes)
+  })
+
+  test('al repetirlo termina, y nunca envía más de lo que dijo', async () => {
+    const quedan = 6 - (await cuantasFotos())
+    await lanzar()
+    expect(await cuantasFotos()).toBe(6)
+    expect(guardados.size).toBe(quedan * 2)
+    expect(recibidos).toBe(quedan * 2)
+  })
 })

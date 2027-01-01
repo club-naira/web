@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 
+import { PAGINAS } from '@/colecciones/paginasFijas'
 import { pagina } from '@/web/consultas'
 import { Documentos, Galeria, Texto } from '@/web/piezas'
 
@@ -14,8 +15,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function Pagina({ params }: Props) {
-  const ficha = await pagina((await params).pagina)
-  if (!ficha) notFound()
+  const { pagina: slug } = await params
+  const ficha = await pagina(slug)
+  if (!ficha) {
+    if (PAGINAS.some((fija) => fija.slug === slug)) redirect('/')
+    notFound()
+  }
   return (
     <article>
       <h1>{ficha.titulo}</h1>
