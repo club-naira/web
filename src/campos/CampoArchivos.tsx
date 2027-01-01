@@ -73,7 +73,8 @@ export function CampoArchivos({ field, path: ruta, readOnly, subida }: Props) {
   return (
     <>
       <FieldLabel label={label} localized={localized} path={path} required={required} />
-      {subida?.({ puestos, poner })}
+      {/* Mientras se guarda también está `disabled`: quitarlo entonces cortaría las subidas. */}
+      {!readOnly && subida?.({ puestos, poner })}
       <div
         ref={caja}
         tabIndex={-1}

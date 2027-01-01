@@ -2,6 +2,7 @@ import config from '@payload-config'
 import { revalidatePath } from 'next/cache.js'
 import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
+import { crc32 } from 'node:zlib'
 import { handleEndpoints, type Payload } from 'payload'
 import sharp from 'sharp'
 import { beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -11,6 +12,7 @@ import { crearCookieSesion } from '@/acceso/sesion'
 import { asegurarPaginas } from '@/colecciones/Paginas'
 import { espacioUsado, textoEspacio } from '@/fotos/EspacioUsado'
 import { intercalar } from '@/fotos/intercalar'
+import { SUBIDA } from '@/fotos/limites'
 import { urlFoto } from '@/fotos/urlFoto'
 import type { Documento, Foto } from '@/payload-types'
 
@@ -153,6 +155,45 @@ describe('al subir una foto', () => {
 })
 
 describe('no se admite', () => {
+  // Una cabecera que promete 60.000 × 60.000 píxeles en unos pocos bytes.
+  const bomba = async () => {
+    const png = await sharp({
+      create: { width: 8, height: 8, channels: 3, background: 'red' },
+    })
+      .png()
+      .toBuffer()
+    png.writeUInt32BE(60_000, 16)
+    png.writeUInt32BE(60_000, 20)
+    png.writeUInt32BE(crc32(png.subarray(12, 29)), 29)
+    return png
+  }
+  const lisa = (width: number, height: number) =>
+    sharp({ create: { width, height, channels: 3, background: 'red' } })
+      .jpeg()
+      .toBuffer()
+  const animada = async () =>
+    sharp(await Promise.all([lisa(3000, 9000), foto(3000, 9000)]), { join: { animated: true } })
+      .webp()
+      .toBuffer()
+
+  test.each([
+    ['de más de 50 megapíxeles', () => lisa(8000, 6400)],
+    ['que miente sobre su tamaño', bomba],
+    ['animada, contando todas sus imágenes', animada],
+  ])('una foto %s, y dice qué hacer', async (_, crear) => {
+    const datos = await crear()
+    expect(datos.length).toBeLessThan(SUBIDA)
+    const habia = (await enDisco('media')).length
+    const { estado, cuerpo } = await pedirApi('POST', '/fotos', { cookie: ana, archivo: { datos } })
+    expect(estado).toBe(400)
+    expect(cuerpo.errors[0].message).toMatch(/50 megapíxeles.*«Añadir fotos»/)
+    expect((await enDisco('media')).length).toBe(habia)
+  })
+
+  test('una de 50 megapíxeles justos sí', async () => {
+    expect(await subir(await lisa(8000, 6250))).toMatchObject({ width: 2000 })
+  })
+
   const rechazada = async (
     ruta: string,
     peticion: Parameters<typeof pedirApi>[2],

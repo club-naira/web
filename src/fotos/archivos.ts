@@ -12,6 +12,8 @@ import {
 } from 'payload'
 import sharp from 'sharp'
 
+import { PIXELES } from './limites'
+
 const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
 export const carpetaDeArchivos = (nombre: string) =>
@@ -36,12 +38,19 @@ const recibirArchivo =
   }
 
 export const recibirFoto = recibirArchivo(async ({ data }) => {
-  const formato = await sharp(data)
+  // Solo lee la cabecera: pocos bytes pueden prometer más píxeles de los que caben en la memoria.
+  const datos = await sharp(data, { limitInputPixels: false })
     .metadata()
-    .then((datos) => datos.format)
     .catch(() => undefined)
+  const formato = datos?.format
   if (formato !== 'jpeg' && formato !== 'png' && formato !== 'webp') {
     throw new APIError('Solo se admiten fotos en JPEG, PNG o WebP', 400)
+  }
+  if (datos!.width * datos!.height * (datos!.pages ?? 1) > PIXELES) {
+    throw new APIError(
+      'La foto tiene más de 50 megapíxeles. Súbela con «Añadir fotos», que la reduce, o haz antes una copia más pequeña.',
+      400,
+    )
   }
   return `image/${formato}`
 }, 'Una foto no se puede cambiar por otra. Sube la nueva y borra esta.')

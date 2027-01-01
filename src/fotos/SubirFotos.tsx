@@ -49,7 +49,18 @@ async function subirFoto(api: string, foto: File): Promise<number> {
       'Tu sesión ha caducado. Entra otra vez en otra pestaña y pulsa «Reintentar».',
     )
   }
-  if (!respuesta.ok) throw new Error(String(respuesta.status))
+  if (respuesta.status === 413) {
+    throw new FotoNoValida(
+      'Esta foto pesa demasiado, incluso reducida. Prueba con otra más pequeña.',
+    )
+  }
+  if (!respuesta.ok) {
+    const motivo = (await respuesta.json().catch(() => null))?.errors?.[0]?.message
+    if (respuesta.status === 400 && motivo) throw new FotoNoValida(motivo)
+    throw new RespuestaConError(
+      'La web ha fallado al guardarla; no es cosa tuya. Espera un minuto y pulsa «Reintentar».',
+    )
+  }
   return (await respuesta.json()).doc.id
 }
 

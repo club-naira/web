@@ -1,5 +1,5 @@
 import config from '@payload-config'
-import { expect, type Locator, type Page, test } from '@playwright/test'
+import { expect, type Locator, type Page, type Route, test } from '@playwright/test'
 import path from 'node:path'
 import { getPayload, type Payload } from 'payload'
 
@@ -681,6 +681,111 @@ test('si falla una, quedan cinco y al reintentar entran las seis', async ({ page
   await expect(page.getByText('6 fotos subidas.')).toBeVisible()
   await expect(reintentar).toHaveCount(0)
   await expect.poll(() => anchosGuardados(id), { timeout: 15_000 }).toEqual(ANCHOS)
+})
+
+test.describe('si no se sube, dice por qué', () => {
+  const RECHAZO = 'Motivo inventado que da el servidor.'
+  const casos: [string, Parameters<Route['fulfill']>[0] | undefined, RegExp, boolean][] = [
+    [
+      'el servidor la rechaza',
+      { status: 400, json: { errors: [{ message: RECHAZO }] } },
+      /^Motivo inventado que da el servidor\.$/,
+      false,
+    ],
+    ['pesa demasiado', { status: 413, body: 'Payload Too Large' }, /pesa demasiado/, false],
+    [
+      'falla la web',
+      { status: 500, json: { errors: [{ message: 'x' }] } },
+      /La web ha fallado/,
+      true,
+    ],
+    ['falla el servidor de Vercel', { status: 504, body: 'Gateway' }, /La web ha fallado/, true],
+    ['falla la conexión', undefined, /Comprueba la conexión/, true],
+  ]
+  for (const [nombre, respuesta, mensaje, seReintenta] of casos) {
+    test(nombre, async ({ page }) => {
+      await nuevaNoticia(page)
+      await page.route(SUBIDA, (ruta) => (respuesta ? ruta.fulfill(respuesta) : ruta.abort()))
+      await elegir(page, (await seis()).slice(0, 1))
+      const estado = fila(page, 'IMG_1.jpg').locator('span').nth(1)
+      await expect(estado).toHaveText(mensaje)
+      await expect(page.getByRole('button', { name: /Reintentar/ })).toHaveCount(
+        seReintenta ? 1 : 0,
+      )
+      if (!respuesta) return
+      await expect(estado).not.toContainText('conexión y')
+      expect(await sinDesbordar(page)).toBe(true)
+    })
+  }
+})
+
+test.describe('en una ficha de solo lectura no se puede subir nada', () => {
+  const anadir = (page: Page) => page.getByRole('button', { name: 'Añadir fotos' })
+  const publicada = async () =>
+    (await payload.create({ collection: 'noticias', data: PUBLICADA })).id
+  const ocupar = async (id: number) => {
+    const [eva] = (
+      await payload.find({
+        collection: 'personas',
+        where: { email: { equals: 'naira@example.com' } },
+      })
+    ).docs
+    await payload.delete({
+      collection: 'payload-locked-documents',
+      where: { id: { exists: true } },
+    })
+    await payload.create({
+      collection: 'payload-locked-documents',
+      data: {
+        document: { relationTo: 'noticias', value: id },
+        user: { relationTo: 'personas', value: eva.id },
+      },
+    })
+  }
+
+  test('en la papelera', async ({ page }) => {
+    const id = await publicada()
+    await payload.update({
+      collection: 'noticias',
+      id,
+      data: { deletedAt: new Date().toISOString() },
+    })
+    await page.goto(`/panel/collections/noticias/trash/${id}`)
+    await expect(page.locator('#field-titulo')).toBeDisabled()
+    await expect(page.locator('#field-fotos')).toBeVisible()
+    await expect(anadir(page)).toHaveCount(0)
+  })
+
+  test('si la tiene abierta otra persona, hasta tomar el control', async ({ page }) => {
+    const id = await publicada()
+    await ocupar(id)
+    await page.goto(`/panel/collections/noticias/${id}`)
+    await page.getByRole('button', { name: 'Ver solo lectura' }).click()
+    await expect(page.locator('#field-titulo')).toBeDisabled()
+    await expect(anadir(page)).toHaveCount(0)
+
+    await page.reload()
+    await page.getByRole('button', { name: 'Tomar el control' }).click()
+    await expect(anadir(page)).toBeEnabled()
+    await elegir(page, (await seis()).slice(0, 1))
+    await expect.poll(() => anchosGuardados(id), { timeout: 15_000 }).toEqual([ANCHOS[0]])
+  })
+
+  test('si otra persona toma el control mientras la tengo abierta', async ({ page }) => {
+    const id = await publicada()
+    await page.goto(`/panel/collections/noticias/${id}`)
+    await expect(anadir(page)).toBeEnabled()
+    await page.locator('#field-titulo').fill('Una')
+    await expect
+      .poll(async () => (await payload.count({ collection: 'payload-locked-documents' })).totalDocs)
+      .toBeGreaterThan(0)
+    await ocupar(id)
+    await page.locator('#field-titulo').fill('Dos')
+    await page.getByRole('button', { name: 'Ver solo lectura' }).click()
+    await expect(page.locator('#field-titulo')).toBeDisabled()
+    await expect(page.locator('#field-fotos')).toBeVisible()
+    await expect(page.locator('.subir-fotos')).toHaveCount(0)
+  })
 })
 
 test('una de 12 MB y una HEIC se suben, y el conversor solo se carga con la HEIC', async ({
