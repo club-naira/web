@@ -414,23 +414,10 @@ export interface PayloadKv {
  */
 export interface PayloadLockedDocument {
   id: number;
-  document?:
-    | ({
-        relationTo: 'noticias';
-        value: number | Noticia;
-      } | null)
-    | ({
-        relationTo: 'actividades';
-        value: number | Actividad;
-      } | null)
-    | ({
-        relationTo: 'paginas';
-        value: number | Pagina;
-      } | null)
-    | ({
-        relationTo: 'personas';
-        value: number | Persona;
-      } | null);
+  document?: {
+    relationTo: 'personas';
+    value: number | Persona;
+  } | null;
   globalSlug?: string | null;
   user: {
     relationTo: 'personas';

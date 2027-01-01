@@ -26,6 +26,7 @@ export const DatosClub: GlobalConfig = {
   typescript: { interface: 'DatosClub' },
   admin: { group: 'Páginas y datos', description: 'Salen en la página de contacto.' },
   access: { read: () => true, readVersions: conSesion, update: conSesion },
+  lockDocuments: false,
   versions: { max: 20 },
   hooks: {
     beforeOperation: [turnoDeGlobal],

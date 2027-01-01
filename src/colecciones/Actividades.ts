@@ -39,6 +39,7 @@ export const Actividades: CollectionConfig = {
     update: conSesion,
     delete: conSesion,
   },
+  lockDocuments: false,
   versions: { maxPerDoc: 20, drafts: { autosave: true } },
   trash: true,
   orderable: true,

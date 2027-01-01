@@ -16,6 +16,7 @@ export const Portada: GlobalConfig = {
   typescript: { interface: 'Portada' },
   admin: { group: 'La web', description: 'Lo primero que se ve al entrar en la web.' },
   access: { read: () => true, readVersions: conSesion, update: conSesion },
+  lockDocuments: false,
   versions: { max: 20 },
   hooks: {
     beforeOperation: [turnoDeGlobal],

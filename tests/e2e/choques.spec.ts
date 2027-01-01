@@ -68,18 +68,28 @@ async function abrir(page: Page, ruta: string) {
   await page.waitForLoadState('networkidle')
 }
 
+async function abrirComoEva(browser: Browser, ruta: string) {
+  const context = await browser.newContext({ viewport: MOVIL })
+  await entrarComo(payload, context, 'eva@example.com')
+  const page = await context.newPage()
+  await abrir(page, ruta)
+  return page
+}
+
 async function enOtroNavegador(
   browser: Browser,
   ruta: string,
   hacer: (page: Page) => Promise<void>,
 ) {
-  const context = await browser.newContext({ viewport: MOVIL })
-  await entrarComo(payload, context, 'eva@example.com')
-  const page = await context.newPage()
-  await abrir(page, ruta)
+  const page = await abrirComoEva(browser, ruta)
   await hacer(page)
   await expect(aviso(page)).toHaveCount(0)
-  await context.close()
+  await page.context().close()
+}
+
+const sinMensajes = async (page: Page) => {
+  await expect(aviso(page)).toHaveCount(0)
+  await expect(page.locator('dialog[open], [data-sonner-toast][data-type=error]')).toHaveCount(0)
 }
 
 test('en un borrador, lo que otra persona ha guardado no se pisa y lo mío sigue en pantalla', async ({
@@ -110,6 +120,33 @@ test('en un borrador, lo que otra persona ha guardado no se pisa y lo mío sigue
   await page.locator('#field-titulo').fill('De las dos')
   await expect.poll(() => tituloGuardado(id)).toBe('De las dos')
   await expect(aviso(page)).toHaveCount(0)
+})
+
+test('en un borrador, a quien tiene lo bueno no le molesta el rechazo de la otra', async ({
+  page,
+  browser,
+}) => {
+  const id = await noticia('draft')
+  const ruta = `/collections/noticias/${id}`
+  const titulo = (de: Page) => de.locator('#field-titulo')
+  await abrir(page, ruta)
+  const eva = await abrirComoEva(browser, ruta)
+  await titulo(eva).fill('De Eva')
+  await expect.poll(() => tituloGuardado(id)).toBe('De Eva')
+
+  await titulo(page).fill('De Ana')
+  await expect(aviso(page)).toBeVisible()
+
+  let escrito = 'De Eva'
+  for (const trozo of [', y sigo', ', y sigo más']) {
+    await titulo(eva).press('End')
+    await titulo(eva).pressSequentially(trozo)
+    escrito += trozo
+    await expect.poll(() => tituloGuardado(id)).toBe(escrito)
+    await sinMensajes(eva)
+  }
+  await expect(titulo(eva)).toHaveValue(escrito)
+  await eva.context().close()
 })
 
 test('«Publicar» tampoco pisa lo que otra persona acaba de publicar', async ({ page, browser }) => {
@@ -159,11 +196,6 @@ test.describe('en la portada', () => {
     const revisado = page.waitForResponse((r) => r.request().method() === 'POST')
     await campo(page).fill('De')
     await revisado
-    // Con la ficha ocupada por Ana, Eva tendría que tomar el control.
-    await payload.delete({
-      collection: 'payload-locked-documents',
-      where: { globalSlug: { equals: 'portada' } },
-    })
     await deEva(browser)
     await campo(page).fill('De Ana')
     await guardar(page)
@@ -182,6 +214,29 @@ test.describe('en la portada', () => {
       await expect.poll(frase).toBe(texto)
     }
     await expect(aviso(page)).toHaveCount(0)
+  })
+
+  test('a quien tiene lo bueno no le molesta el rechazo de la otra', async ({ page, browser }) => {
+    const revisado = page.waitForResponse((r) => r.request().method() === 'POST')
+    await campo(page).fill('De')
+    await revisado
+    const eva = await abrirComoEva(browser, '/globals/portada')
+    await campo(eva).fill('De Eva')
+    await guardar(eva)
+    await expect.poll(frase).toBe('De Eva')
+
+    await campo(page).fill('De Ana')
+    await guardar(page)
+    await expect(aviso(page)).toBeVisible()
+
+    for (const texto of ['De Eva, y sigo', 'De Eva, y sigo más']) {
+      await campo(eva).fill(texto)
+      await guardar(eva)
+      await expect.poll(frase).toBe(texto)
+      await sinMensajes(eva)
+    }
+    await expect(campo(eva)).toHaveValue('De Eva, y sigo más')
+    await eva.context().close()
   })
 
   test('si ya había cambiado al empezar a escribir, Payload hace recargar y se puede seguir', async ({

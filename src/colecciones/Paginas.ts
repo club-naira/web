@@ -30,6 +30,7 @@ export const Paginas: CollectionConfig = {
     update: conSesion,
     delete: () => false,
   },
+  lockDocuments: false,
   versions: { maxPerDoc: 20, drafts: { autosave: true } },
   // No puede ser `id` ni `createdAt`: Payload ordena igual las versiones y tomaría la más antigua por la última.
   defaultSort: 'titulo',

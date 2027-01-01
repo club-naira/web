@@ -38,6 +38,7 @@ export const Noticias: CollectionConfig = {
     update: conSesion,
     delete: conSesion,
   },
+  lockDocuments: false,
   versions: { maxPerDoc: 20, drafts: { autosave: true } },
   trash: true,
   defaultSort: '-fecha',

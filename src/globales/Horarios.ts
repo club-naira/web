@@ -34,6 +34,7 @@ export const Horarios: GlobalConfig = {
     description: 'Una fila por grupo. Si un grupo no tiene horario, la web dirá «Pregúntanos».',
   },
   access: { read: () => true, readVersions: conSesion, update: conSesion },
+  lockDocuments: false,
   versions: { max: 20 },
   hooks: {
     beforeOperation: [turnoDeGlobal],
