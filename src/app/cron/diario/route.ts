@@ -3,7 +3,7 @@ import { createHash, timingSafeEqual } from 'node:crypto'
 import config from '@payload-config'
 import { getPayload, type Payload } from 'payload'
 
-import { crearCopia, guardarCopia } from '@/copias/copiar'
+import { crearCopia, faltaCopiaReciente, guardarCopia } from '@/copias/copiar'
 import { conLimite } from '@/limite'
 import { registrarError } from '@/registro'
 import { limpiarSolicitudes } from '@/solicitudes/limpiar'
@@ -45,11 +45,18 @@ export async function GET(request: Request) {
     }
   }
 
+  const esDomingo = new Date(diaEnCanarias(ahora)).getUTCDay() === 0
+  // Se mira mientras se limpia. Si no se puede saber, se hace: repetirla no estropea nada.
+  const tocaCopia =
+    esDomingo ||
+    conLimite(faltaCopiaReciente(ahora), 30_000, 'COPIAS_SIN_RESPUESTA').catch((error) => {
+      registrarError(error, 'Tarea diaria: no se sabe de cuándo es la última copia')
+      return true
+    })
   const limpieza = await intentar('limpieza', 15_000, (payload) =>
     limpiarSolicitudes(payload, ahora),
   )
-  const esDomingo = new Date(diaEnCanarias(ahora)).getUTCDay() === 0
-  const copia = esDomingo
+  const copia = (await tocaCopia)
     ? await intentar('copia', 65_000, async (payload) =>
         guardarCopia(await crearCopia(payload), ahora),
       )

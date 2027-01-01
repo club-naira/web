@@ -958,13 +958,58 @@ describe('/cron/diario', () => {
     expect(enviar).not.toHaveBeenCalled()
   })
 
-  test('el resto de días solo limpia', async () => {
-    ponerHora(LUNES)
-    const respuesta = await pedir()
-    expect(respuesta.status).toBe(200)
-    expect(await respuesta.json()).toEqual({ limpieza: 'hecha', copia: 'no toca' })
+  const hayCopiaDel = (dia: string) => almacen.set(`copias/naira-${dia}.json`, 'anterior')
+  const copiaDe = async () => (await (await pedir()).json()).copia
+
+  test('el resto de días solo limpia, si la del domingo se hizo', async () => {
+    hayCopiaDel('2027-01-03')
+    for (let dia = 4; dia <= 9; dia++) {
+      ponerHora(new Date(`2027-01-0${dia}T04:20:00.000Z`))
+      const respuesta = await pedir()
+      expect(respuesta.status).toBe(200)
+      expect(await respuesta.json()).toEqual({ limpieza: 'hecha', copia: 'no toca' })
+    }
     expect(put).not.toHaveBeenCalled()
     expect(enviar).not.toHaveBeenCalled()
+  })
+
+  test('si la del domingo falló o no se hizo, se hace el primer día que se pueda', async () => {
+    hayCopiaDel('2026-12-27')
+    ponerHora(LUNES)
+    vi.mocked(put).mockRejectedValueOnce(new Error('sin almacén'))
+    expect(await copiaDe()).toBe('fallida')
+    ponerHora(new Date('2027-01-05T04:20:00.000Z'))
+    expect(await copiaDe()).toBe('hecha')
+    expect(await copiaDe()).toBe('no toca')
+    ponerHora(new Date('2027-01-06T04:20:00.000Z'))
+    expect(await copiaDe()).toBe('no toca')
+    expect([...almacen.keys()]).toEqual([
+      'copias/naira-2026-12-27.json',
+      'copias/naira-2027-01-05.json',
+    ])
+  })
+
+  test('otro archivo del almacén no cuenta como copia', async () => {
+    almacen.set('copias/naira-2027-01-03-a-medias.json', 'x')
+    ponerHora(LUNES)
+    expect(await copiaDe()).toBe('hecha')
+  })
+
+  test.each([
+    ['falla', () => Promise.reject(new Error(`params: ${NOMBRE}`))],
+    ['no contesta', () => new Promise<never>(() => {})],
+  ])('si el almacén %s al mirar la última, se hace otra por si acaso', async (_, responder) => {
+    hayCopiaDel('2027-01-03')
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: LUNES })
+    vi.mocked(list).mockImplementationOnce(responder)
+    let copia: string | undefined
+    void copiaDe().then((c) => (copia = c))
+    await vi.waitFor(async () => {
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(copia).toBe('hecha')
+    })
+    expect(Date.now() - LUNES.getTime()).toBeLessThan(60_000)
+    expect(escrito).not.toContain(NOMBRE)
   })
 
   describe('el aviso de que algo ha fallado', () => {
@@ -1004,6 +1049,7 @@ describe('/cron/diario', () => {
       [DOMINGO, 'fallida', LAS_DOS],
       [LUNES, 'no toca', LIMPIEZA],
     ])('sale aunque Payload no arranque (%s)', async (dia, copia, que) => {
+      hayCopiaDel('2027-01-03')
       ponerHora(dia)
       vi.mocked(getPayload).mockRejectedValueOnce(new Error(`params: ${NOMBRE}`))
       const respuesta = await pedir()
@@ -1066,7 +1112,8 @@ describe('/cron/diario', () => {
     ['2027-07-04T22:59:00.000Z', 'hecha'],
     ['2027-07-04T23:01:00.000Z', 'no toca'],
   ])('el domingo es el de Canarias: %s → %s', async (hora, copia) => {
+    hayCopiaDel('2027-06-29')
     ponerHora(new Date(hora))
-    expect((await (await pedir()).json()).copia).toBe(copia)
+    expect(await copiaDe()).toBe(copia)
   })
 })
