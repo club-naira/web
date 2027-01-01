@@ -32,16 +32,26 @@ export function CampoArchivos({ field, path: ruta, readOnly, subida }: Props) {
   const hayCajon = abiertos.some((slug) => !deFuera.includes(slug))
 
   const [vista, setVista] = useState({ valor: mostrado, clave: 0 })
-  if (!hayCajon && !sonIguales(mostrado, vista.valor)) {
-    setVista({ valor: mostrado, clave: vista.clave + 1 })
+  // Si llega la misma lista no se cambia de campo, pero se vuelven a pedir las tarjetas: pudo fallar.
+  if (!hayCajon && mostrado !== vista.valor) {
+    const clave = vista.clave + (sonIguales(mostrado, vista.valor) ? 0 : 1)
+    setVista({ valor: mostrado, clave })
   }
   const vigente = useRef(vista.clave)
+  const caja = useRef<HTMLDivElement>(null)
+  const porLaPersona = useRef(false)
   useLayoutEffect(() => {
     vigente.current = vista.clave
+    // Con el campo anterior desaparece el botón que tenía el foco.
+    if (porLaPersona.current && document.activeElement === document.body) {
+      caja.current?.focus({ preventScroll: true })
+    }
+    porLaPersona.current = false
   }, [vista.clave])
 
   const alCambiar = (nuevo: unknown) => {
     if (vista.clave !== vigente.current) return
+    porLaPersona.current = true
     if (!hasMany || sonIguales(puestos(), vista.valor)) return poner(nuevo)
     // La lista ha cambiado con el cajón abierto: de lo elegido en él, solo se añade lo nuevo.
     const base = [...comoLista(vista.valor), ...puestos()]
@@ -64,26 +74,33 @@ export function CampoArchivos({ field, path: ruta, readOnly, subida }: Props) {
     <>
       <FieldLabel label={label} localized={localized} path={path} required={required} />
       {subida?.({ puestos, poner })}
-      <BulkUploadProvider drawerSlugPrefix={path}>
-        <UploadInput
-          key={vista.clave}
-          allowCreate={admin?.allowCreate !== false}
-          api={config.routes.api}
-          description={admin?.description}
-          filterOptions={filterOptions}
-          hasMany={hasMany}
-          isSortable={admin?.isSortable}
-          maxRows={maxRows}
-          onChange={alCambiar}
-          path={path}
-          readOnly={readOnly || disabled}
-          relationTo={relationTo}
-          required={required}
-          serverURL={config.serverURL}
-          showError={showError}
-          value={valor}
-        />
-      </BulkUploadProvider>
+      <div
+        ref={caja}
+        tabIndex={-1}
+        role="group"
+        aria-label={typeof label === 'string' ? label : undefined}
+      >
+        <BulkUploadProvider drawerSlugPrefix={path}>
+          <UploadInput
+            key={vista.clave}
+            allowCreate={admin?.allowCreate !== false}
+            api={config.routes.api}
+            description={admin?.description}
+            filterOptions={filterOptions}
+            hasMany={hasMany}
+            isSortable={admin?.isSortable}
+            maxRows={maxRows}
+            onChange={alCambiar}
+            path={path}
+            readOnly={readOnly || disabled}
+            relationTo={relationTo}
+            required={required}
+            serverURL={config.serverURL}
+            showError={showError}
+            value={valor}
+          />
+        </BulkUploadProvider>
+      </div>
     </>
   )
 }

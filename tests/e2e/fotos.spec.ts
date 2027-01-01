@@ -354,14 +354,14 @@ test.describe('con la noticia publicada con tres fotos', () => {
     expect((await payload.findByID({ collection: 'fotos', id: c })).alt).toBe('Grupo en la playa')
   })
 
-  const elegirExistente = async (page: Page, alAbrir = async () => {}) => {
+  const elegirExistente = async (page: Page, { conTeclado = false } = {}) => {
     const data = await foto(700, 600)
     const file = { data, mimetype: 'image/jpeg', name: 'otra.jpg', size: data.length }
     const existente = (await payload.create({ collection: 'fotos', data: {}, file })).id
-    await page.locator('#field-fotos .upload__listToggler').click()
+    const selector = page.locator('#field-fotos .upload__listToggler')
+    await (conTeclado ? selector.press('Enter') : selector.click())
     const primera = page.locator('.list-drawer tbody tr').first().locator('button, a').first()
     await expect(primera).toBeVisible()
-    await alAbrir()
     return { existente, primera }
   }
 
@@ -462,6 +462,49 @@ test.describe('con la noticia publicada con tres fotos', () => {
     await page.getByRole('button', { name: 'Salir de todos modos' }).click()
     await expect(page.locator('.doc-drawer')).toHaveCount(0)
     await quedanAlPublicar(page, [fotos[1], fotos[2], expect.any(Number)])
+  })
+
+  // Al cambiar la lista se cambia el campo entero, y con él desaparece el botón que tenía el foco.
+  const elFocoSigueEnFotos = async (page: Page) => {
+    await asentar(page)
+    const foco = await page.evaluate(() => {
+      const [activo, campo] = [document.activeElement!, document.querySelector('#field-fotos')!]
+      if (activo === document.body) return 'body'
+      return activo.contains(campo) || campo.contains(activo) ? 'campo' : activo.outerHTML
+    })
+    expect(foco).toBe('campo')
+    await page.keyboard.press('Tab')
+    await expect(page.locator('#field-fotos :focus')).toHaveCount(1)
+  }
+
+  test('al elegir con el teclado, el foco se queda en el campo', async ({ page }) => {
+    const { existente, primera } = await elegirExistente(page, { conTeclado: true })
+    await primera.focus()
+    await page.keyboard.press('Enter')
+    await expect(page.locator('.list-drawer')).toHaveCount(0)
+    await expect(puestas(page)).toHaveCount(4)
+    await elFocoSigueEnFotos(page)
+    await quedanAlPublicar(page, [...fotos, existente])
+  })
+
+  test('al quitar con el teclado, el foco se queda en el campo', async ({ page }) => {
+    await page.locator('#field-fotos button:has(.icon--x)').first().focus()
+    await page.keyboard.press('Enter')
+    await expect(puestas(page)).toHaveCount(2)
+    await elFocoSigueEnFotos(page)
+    await quedanAlPublicar(page, fotos.slice(1))
+  })
+
+  test('si fallan las tarjetas, vuelven al escribir en otro campo', async ({ page }) => {
+    let falladas = 0
+    await page.route(/\/api\/fotos$/, (ruta) => (falladas++ ? ruta.fallback() : ruta.abort()))
+    await quitar(page, 0)
+    await expect.poll(() => falladas).toBe(1)
+    await asentar(page)
+    await expect(puestas(page)).toHaveCount(0)
+    await page.locator('#field-titulo').fill('Excursión 2')
+    await expect(puestas(page)).toHaveCount(2, { timeout: 15_000 })
+    await quedanAlPublicar(page, fotos.slice(1))
   })
 
   test('dentro del cajón de otra ficha también se quitan', async ({ page }) => {
