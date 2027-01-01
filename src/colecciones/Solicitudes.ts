@@ -127,7 +127,8 @@ export const Solicitudes: CollectionConfig = {
       ],
       admin: {
         isClearable: false,
-        description: 'Al guardarla como tramitada, se borra sola 30 días después.',
+        description:
+          'Al guardarla como tramitada, se borra sola 30 días después. Si devuelves a «Nueva» una de hace más de 6 meses, se borra esa misma noche.',
       },
     },
     {

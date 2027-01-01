@@ -34,6 +34,7 @@ export default buildConfig({
   routes: { admin: '/panel' },
   admin: {
     user: Personas.slug,
+    dateFormat: 'dd/MM/yyyy HH:mm',
     importMap: { baseDir: path.resolve(dirname) },
     components: {
       beforeLogin: ['/acceso/BotonGoogle#BotonGoogle'],

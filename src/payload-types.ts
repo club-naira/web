@@ -342,7 +342,7 @@ export interface Pagina {
 export interface Solicitud {
   id: number;
   /**
-   * Al guardarla como tramitada, se borra sola 30 días después.
+   * Al guardarla como tramitada, se borra sola 30 días después. Si devuelves a «Nueva» una de hace más de 6 meses, se borra esa misma noche.
    */
   estado: 'nueva' | 'tramitada';
   tramitadaEn?: string | null;
