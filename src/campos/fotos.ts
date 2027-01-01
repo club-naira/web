@@ -1,6 +1,6 @@
 import type { UploadField } from 'payload'
 
-import { sinBorrados } from './sinBorrados'
+import { comoBorrar, sinBorrados } from './sinBorrados'
 
 const comun = {
   type: 'upload',
@@ -17,7 +17,7 @@ export const campoFotos = ({ max }: { max: number }): UploadField => ({
   admin: {
     allowCreate: false,
     components: { Field: '/fotos/CampoFotos#CampoFotos' },
-    description: `La primera es la portada. Como mucho ${max}.`,
+    description: `La primera es la portada. Como mucho ${max}. ${comoBorrar('la')}`,
   },
 })
 
@@ -25,5 +25,9 @@ export const campoFoto: UploadField = {
   ...comun,
   name: 'foto',
   label: 'Foto',
-  admin: { allowCreate: false, components: { Field: '/fotos/CampoFotos#CampoFotos' } },
+  admin: {
+    allowCreate: false,
+    components: { Field: '/fotos/CampoFotos#CampoFotos' },
+    description: comoBorrar('la'),
+  },
 }

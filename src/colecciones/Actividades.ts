@@ -4,7 +4,7 @@ import { conSesion } from '@/acceso/reglas'
 import { camposDireccion, noEnBlanco, ponerDireccion } from '@/campos/direccion'
 import { campoEdicion, comprobarEdicion } from '@/campos/edicion'
 import { campoFotos } from '@/campos/fotos'
-import { sinBorrados } from '@/campos/sinBorrados'
+import { comoBorrar, sinBorrados } from '@/campos/sinBorrados'
 import { campoTexto } from '@/campos/texto'
 import { OPCIONES_DE_GRUPO } from '@/campos/grupos'
 import { anotarBorrador, revalidarWeb } from '@/web/revalidar'
@@ -82,7 +82,10 @@ export const Actividades: CollectionConfig = {
       relationTo: 'documentos',
       label: 'Documento PDF',
       hooks: { beforeValidate: [sinBorrados] },
-      admin: { components: { Field: '/campos/CampoArchivos#CampoArchivos' } },
+      admin: {
+        components: { Field: '/campos/CampoArchivos#CampoArchivos' },
+        description: comoBorrar('lo'),
+      },
     },
     {
       name: 'seOfrece',

@@ -169,7 +169,7 @@ export interface Noticia {
     [k: string]: unknown;
   };
   /**
-   * La primera es la portada. Como mucho 40.
+   * La primera es la portada. Como mucho 40. La X solo la quita de aquí. Para borrarla del todo: lápiz, tres puntos y «Eliminar».
    */
   fotos?: (number | Foto)[] | null;
   /**
@@ -255,9 +255,12 @@ export interface Actividad {
     [k: string]: unknown;
   } | null;
   /**
-   * La primera es la portada. Como mucho 40.
+   * La primera es la portada. Como mucho 40. La X solo la quita de aquí. Para borrarla del todo: lápiz, tres puntos y «Eliminar».
    */
   fotos?: (number | Foto)[] | null;
+  /**
+   * La X solo lo quita de aquí. Para borrarlo del todo: lápiz, tres puntos y «Eliminar».
+   */
   documento?: (number | null) | Documento;
   /**
    * Si lo apagas deja de verse en la web, sin borrarse.
@@ -319,9 +322,12 @@ export interface Pagina {
     [k: string]: unknown;
   } | null;
   /**
-   * La primera es la portada. Como mucho 40.
+   * La primera es la portada. Como mucho 40. La X solo la quita de aquí. Para borrarla del todo: lápiz, tres puntos y «Eliminar».
    */
   fotos?: (number | Foto)[] | null;
+  /**
+   * La X solo lo quita de aquí. Para borrarlo del todo: lápiz, tres puntos y «Eliminar».
+   */
   documentos?: (number | Documento)[] | null;
   updatedAt: string;
   createdAt: string;
@@ -700,6 +706,9 @@ export interface Portada {
   id: number;
   edicion?: string | null;
   frase: string;
+  /**
+   * La X solo la quita de aquí. Para borrarla del todo: lápiz, tres puntos y «Eliminar».
+   */
   foto?: (number | null) | Foto;
   actividadDestacada?: (number | null) | Actividad;
   updatedAt?: string | null;

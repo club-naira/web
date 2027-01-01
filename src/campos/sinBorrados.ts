@@ -1,5 +1,8 @@
 import type { FieldHook } from 'payload'
 
+export const comoBorrar = (lo: 'la' | 'lo') =>
+  `La X solo ${lo} quita de aquí. Para borrar${lo} del todo: lápiz, tres puntos y «Eliminar».`
+
 // Una ficha abierta puede guardar una foto o un documento que ya se ha borrado; sin esto, fallaría.
 export const sinBorrados: FieldHook = async ({ field, req, value }) => {
   if (field.type !== 'upload' || typeof field.relationTo !== 'string') return value

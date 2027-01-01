@@ -3,7 +3,7 @@ import type { CollectionConfig, Payload } from 'payload'
 import { conSesion, publicadoOConSesion } from '@/acceso/reglas'
 import { campoEdicion, comprobarEdicion } from '@/campos/edicion'
 import { campoFotos } from '@/campos/fotos'
-import { sinBorrados } from '@/campos/sinBorrados'
+import { comoBorrar, sinBorrados } from '@/campos/sinBorrados'
 import { campoTexto } from '@/campos/texto'
 import { anotarBorrador, revalidarWeb } from '@/web/revalidar'
 import { vistaPrevia } from '@/web/vistaPrevia'
@@ -58,7 +58,10 @@ export const Paginas: CollectionConfig = {
       hasMany: true,
       label: 'Documentos PDF',
       hooks: { beforeValidate: [sinBorrados] },
-      admin: { components: { Field: '/campos/CampoArchivos#CampoArchivos' } },
+      admin: {
+        components: { Field: '/campos/CampoArchivos#CampoArchivos' },
+        description: comoBorrar('lo'),
+      },
     },
   ],
 }

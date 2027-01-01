@@ -849,3 +849,63 @@ test('el inicio enseña el espacio usado', async ({ page }) => {
   await expect(page.getByText(/^Fotos y documentos: \d+ MB de 1\.000 MB$/)).toBeVisible()
   expect(await sinDesbordar(page)).toBe(true)
 })
+
+test('cada campo dice cómo borrar del todo una foto o un PDF, y ese camino los borra', async ({
+  page,
+}) => {
+  const subir = async (collection: 'documentos' | 'fotos') => {
+    const data = collection === 'fotos' ? await foto(900, 700) : pdf()
+    const mimetype = collection === 'fotos' ? 'image/jpeg' : 'application/pdf'
+    const file = { name: 'x', data, mimetype, size: data.length }
+    return (await payload.create({ collection, data: { titulo: 'Bases' } as never, file })).id
+  }
+  const sinRevalidar = { context: { sinRevalidar: true } }
+  const actividad = await payload.create({
+    collection: 'actividades',
+    data: {
+      ...ACTIVIDAD,
+      _status: 'draft',
+      fotos: [await subir('fotos')],
+      documento: await subir('documentos'),
+    },
+    draft: true,
+    ...sinRevalidar,
+  })
+  await payload.updateGlobal({
+    slug: 'portada',
+    data: { frase: 'Una frase', foto: await subir('fotos') },
+    ...sinRevalidar,
+  })
+  const { docs } = await payload.update({
+    collection: 'paginas',
+    where: { slug: { equals: 'cookies' } },
+    data: { documentos: [await subir('documentos')] },
+    draft: true,
+    ...sinRevalidar,
+  })
+  const casos = [
+    [`collections/actividades/${actividad.id}`, 'fotos', 'fotos'],
+    [`collections/actividades/${actividad.id}`, 'documento', 'documentos'],
+    ['globals/portada', 'foto', 'fotos'],
+    [`collections/paginas/${docs[0].id}`, 'documentos', 'documentos'],
+  ] as const
+  for (const [ruta, campo, coleccion] of casos) {
+    await page.goto(`/panel/${ruta}`)
+    const caja = page.locator(`#field-${campo}`)
+    const lo = coleccion === 'fotos' ? 'la' : 'lo'
+    await expect(caja).toContainText(
+      `La X solo ${lo} quita de aquí. Para borrar${lo} del todo: lápiz, tres puntos y «Eliminar».`,
+    )
+    expect(await sinDesbordar(page)).toBe(true)
+    const habia = (await payload.count({ collection: coleccion })).totalDocs
+    await caja.locator('.upload-relationship-details__edit').click()
+    const cajon = page.locator('.drawer--is-open')
+    await cajon.locator('.doc-controls__popup button').first().click()
+    await page.locator('#action-delete').filter({ hasText: 'Eliminar', visible: true }).click()
+    await page.locator('#confirm-action').click()
+    await expect
+      .poll(async () => (await payload.count({ collection: coleccion })).totalDocs)
+      .toBe(habia - 1)
+  }
+  await payload.delete({ collection: 'actividades', id: actividad.id, ...sinRevalidar })
+})
