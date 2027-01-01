@@ -41,7 +41,7 @@ Las letras y los dibujos del diseño van en `public/estatico/`.
 
 ## Publicar una versión
 
-Cada push a `main` se despliega en Vercel. La orden está en `vercel.json`: comprueba las variables, cambia la base si hace falta y construye la web. Si falta una variable o está mal escrita, se para antes de tocar la base y dice cuál es. Las que hacen falta son las de `.env.example`.
+Cada push a `main` se despliega en Vercel. La orden está en `vercel.json`: comprueba las variables, cambia la base si hace falta y construye la web. Si falta una variable o está mal escrita, se para antes de tocar la base y dice cuál es. Las que hacen falta son las de `.env.example`. Ponlas solo en el entorno «Production» de Vercel: el build cambia la base, y una versión de prueba (Preview) con esas claves cambiaría la de verdad.
 
 ## Cerrar la sesión de todo el mundo
 
