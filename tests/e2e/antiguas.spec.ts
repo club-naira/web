@@ -91,10 +91,19 @@ test('«Hazte socia» retirada da 404, pero sus enlaces antiguos llegan a la por
   for (const ruta of ['/hazte-socia/', '/Hazte-Socia', '/?page_id=3274']) {
     expect(await estado(request, ruta), ruta).toEqual({ estado: 200, final: '/' })
   }
+  const enElMenu = page.getByRole('navigation', { name: 'Principal' }).getByText('Hazte socia')
   await ponerPagina(page.request, 'hazte-socia', 'published')
+  // Sin la de privacidad es como si siguiera retirada: tampoco hay un enlace que dé 404.
+  expect((await estado(request, '/hazte-socia')).estado).toBe(404)
+  expect(await estado(request, '/hazte-socia/')).toEqual({ estado: 200, final: '/' })
+  await page.goto('/')
+  await expect(enElMenu).toHaveCount(0)
+  await ponerPagina(page.request, 'privacidad', 'published')
   await page.goto('/hazte-socia/')
   await expect(page.getByRole('button', { name: 'Enviar' })).toBeVisible()
+  await expect(enElMenu).toBeVisible()
   await ponerPagina(page.request, 'hazte-socia', 'draft')
+  await ponerPagina(page.request, 'privacidad', 'draft')
 })
 
 test('los archivos sueltos van a la portada y lo que nunca existió da 404', async ({ request }) => {

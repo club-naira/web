@@ -39,12 +39,12 @@ export async function enviar(form: FormData): Promise<Estado> {
     if (!solicitud.ok) return { errores: solicitud.errores }
 
     payload = await getPayload({ config })
-    const { totalDocs: publicada } = await payload.count({
+    const { totalDocs: publicadas } = await payload.count({
       collection: 'paginas',
-      where: { slug: { equals: 'hazte-socia' } },
+      where: { slug: { in: ['hazte-socia', 'privacidad'] } },
       overrideAccess: false,
     })
-    if (!publicada) return { resultado: 'cerrado' }
+    if (publicadas !== 2) return { resultado: 'cerrado' }
 
     const { datos } = solicitud
     const guardado = await guardarSolicitud(payload, datos, claveDe(idEnvio, datos))

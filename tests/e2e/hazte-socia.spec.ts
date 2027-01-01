@@ -54,8 +54,16 @@ const parrafo = (frase: string) => ({
   },
 })
 
+const publicarPrivacidad = (_status: 'draft' | 'published') =>
+  payload.update({
+    collection: 'paginas',
+    where: { slug: { equals: 'privacidad' } },
+    data: { _status },
+  })
+
 test.beforeAll(async () => {
   payload = await getPayload({ config })
+  await publicarPrivacidad('published')
   await payload.updateGlobal({
     slug: 'datos-club',
     data: { telefono: TELEFONO, direccion: 'Calle Inventada, 1', correo: 'club@example.com' },
@@ -70,6 +78,7 @@ test.beforeEach(async () => {
 test.afterAll(async () => {
   await sql('delete from solicitudes')
   await publicar('draft')
+  await publicarPrivacidad('draft')
 })
 
 const campo = (page: Page, nombre: string) => page.locator(`main form [name="${nombre}"]`)
@@ -450,4 +459,24 @@ test('sin publicar no hay formulario ni se guarda nada', async ({ page, context,
   await sinJavaScript(browser, async (fuera) => {
     expect((await fuera.goto(RUTA))!.status()).toBe(404)
   })
+})
+
+test('sin la página de privacidad publicada no hay formulario, y quien ya lo tenía no lo envía', async ({
+  page,
+}) => {
+  await page.goto(RUTA)
+  await rellenar(page)
+  await publicarPrivacidad('draft')
+  try {
+    await enviar(page).click()
+    await expect(aviso(page)).toContainText(TELEFONO)
+    await sigueEscrito(page)
+    expect(await cuantas()).toBe(0)
+    expect((await page.goto(RUTA))!.status()).toBe(404)
+    await page.goto(`${RUTA}?antigua`)
+    await expect(page).toHaveURL('/')
+  } finally {
+    await publicarPrivacidad('published')
+  }
+  expect((await page.goto(RUTA))!.status()).toBe(200)
 })

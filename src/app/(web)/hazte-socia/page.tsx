@@ -16,16 +16,18 @@ export const generateMetadata = () =>
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> }
 
 export default async function HazteSocia({ searchParams }: Props) {
-  const ficha = await pagina('hazte-socia').catch(siEsUnEnvio('sin base' as const))
-  if (!ficha) {
-    // Retirada, da 404; pero un enlace de la web antigua tiene que acabar en una página.
+  const fichas = await Promise.all([pagina('hazte-socia'), pagina('privacidad')]).catch(
+    siEsUnEnvio('sin base' as const),
+  )
+  if (fichas !== 'sin base' && fichas.includes(null)) {
+    // Retirada, o sin la política de privacidad que se acepta en ella, da 404; pero un enlace de la web antigua tiene que acabar en una página.
     if ('antigua' in (await searchParams)) redirect('/')
     notFound()
   }
   const telefono = (await datosClub().catch(() => null))?.telefono
   return (
     <>
-      {ficha === 'sin base' ? <h1>Hazte socia</h1> : <Pagina params={params} />}
+      {fichas === 'sin base' ? <h1>Hazte socia</h1> : <Pagina params={params} />}
       <Formulario
         idEnvio={crypto.randomUUID()}
         telefono={telefono && <Telefono numero={telefono} />}

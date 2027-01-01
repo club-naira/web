@@ -175,7 +175,10 @@ export const pagina = cache(async (slug: string) => {
 
 export async function paginasVisibles() {
   const fichas = await buscar<Pagina>('paginas', { where: {}, sort: 'id' })
-  return fichas.map(({ slug, titulo }) => ({ slug: slug!, titulo }))
+  const hayPrivacidad = fichas.some(({ slug }) => slug === 'privacidad')
+  return fichas
+    .filter(({ slug }) => slug !== 'hazte-socia' || hayPrivacidad)
+    .map(({ slug, titulo }) => ({ slug: slug!, titulo }))
 }
 
 export const horarios = cache(async () => {

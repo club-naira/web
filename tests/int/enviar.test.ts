@@ -39,16 +39,20 @@ const formulario = (cambios: Record<string, string> = {}) => {
 
 let payload: Payload
 let escrito: string
+const poner = (slug: string, _status: 'draft' | 'published') =>
+  payload.update({
+    collection: 'paginas',
+    where: { slug: { equals: slug } },
+    data: { _status },
+    context: { sinRevalidar: true },
+  })
 const cuantas = async () => (await payload.count({ collection: 'solicitudes' })).totalDocs
 
 beforeAll(async () => {
   payload = await prepararPayload()
   await asegurarPaginas(payload)
-  await payload.update({
-    collection: 'paginas',
-    where: { slug: { equals: 'hazte-socia' } },
-    data: { _status: 'published' },
-  })
+  await poner('hazte-socia', 'published')
+  await poner('privacidad', 'published')
 })
 
 beforeEach(async () => {
@@ -128,3 +132,18 @@ test('solo sin JavaScript vuelve lo escrito, y nunca si se ha recibido', async (
   expect(estado.idEnvio).toBe(idEnvio)
   expect(await enviarSinJavaScript({}, formulario())).toEqual({ resultado: 'recibida' })
 })
+
+test.each(['hazte-socia', 'privacidad'])(
+  'sin la página «%s» publicada, el formulario está cerrado',
+  async (slug) => {
+    await poner(slug, 'draft')
+    try {
+      expect(await enviar(formulario())).toEqual({ resultado: 'cerrado' })
+      expect(await cuantas()).toBe(0)
+      expect(alResponder).toHaveLength(0)
+    } finally {
+      await poner(slug, 'published')
+    }
+    expect(await enviar(formulario())).toEqual({ resultado: 'recibida' })
+  },
+)
