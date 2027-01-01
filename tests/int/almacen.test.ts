@@ -5,7 +5,7 @@ import { rm } from 'node:fs/promises'
 import { setTimeout as pausa } from 'node:timers/promises'
 import type { Payload } from 'payload'
 import sharp from 'sharp'
-import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { resolverEntrada } from '@/acceso/entrar'
 import { crearCookieSesion } from '@/acceso/sesion'
@@ -30,6 +30,7 @@ const guardados = new Map<string, { datos: Buffer; tipo?: string }>()
 let falla = false
 let fallaAlGuardar = 0
 let fallaAlBorrar = false
+let alGuardar: ((turno: number) => Promise<unknown>) | undefined
 let recibidos = 0
 let servidor: Server
 let payload: Payload
@@ -44,6 +45,7 @@ beforeAll(async () => {
     respuesta.setHeader('content-type', 'application/json')
     const guardando = pathname !== '/delete'
     const turno = guardando ? ++recibidos : 0
+    if (guardando) await alGuardar?.(turno)
     if (guardando && fallaAlGuardar && turno !== fallaAlGuardar) await pausa(300)
     if (falla || (guardando ? turno === fallaAlGuardar : fallaAlBorrar)) {
       respuesta.statusCode = 403
@@ -76,6 +78,7 @@ beforeEach(() => {
   falla = false
   fallaAlGuardar = 0
   fallaAlBorrar = false
+  alGuardar = undefined
   recibidos = 0
   guardados.clear()
 })
@@ -250,6 +253,48 @@ describe('el traspaso de la web antigua', () => {
     expect(recibidos).toBe(2)
     expect(guardados.size).toBe(0)
     expect(await cuantasFotos()).toBe(antes)
+  })
+
+  describe('si se corta la conexión de la foto', () => {
+    let cortadas: number
+    let antes: number
+    const cortar = async () => {
+      const { rows } = await payload.db.pool.query(
+        `select pg_terminate_backend(pid) from pg_stat_activity
+         where datname = current_database() and state = 'idle in transaction'
+         and pid not in (select pid from pg_locks where locktype = 'advisory')`,
+      )
+      cortadas = rows.length
+    }
+    beforeEach(async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      antes = await cuantasFotos()
+    })
+    afterEach(async () => {
+      const escrito = vi.mocked(console.error).mock.calls.join()
+      vi.restoreAllMocks()
+      expect(cortadas).toBe(1)
+      expect(recibidos).toBe(2)
+      expect(guardados.size).toBe(0)
+      expect(await cuantasFotos()).toBe(antes)
+      expect(escrito).toContain('Se ha cortado una conexión con la base de datos')
+    })
+
+    test.each([1, 2])('en el envío %i, limpia y para', async (n) => {
+      alGuardar = async (turno) => turno === n && cortar()
+      await expect(lanzar()).rejects.toThrow()
+    })
+
+    test('al apuntarla, limpia y para', async () => {
+      const crear = payload.create.bind(payload)
+      vi.spyOn(payload, 'create').mockImplementation((async (
+        opciones: Parameters<typeof crear>[0],
+      ) => {
+        if (opciones.collection === 'traspaso') await cortar()
+        return crear(opciones)
+      }) as never)
+      await expect(lanzar()).rejects.toThrow()
+    })
   })
 
   test('al repetirlo termina, y nunca envía más de lo que dijo', async () => {

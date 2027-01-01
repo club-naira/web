@@ -16,6 +16,7 @@ import { asegurarPaginas, Paginas } from './colecciones/Paginas'
 import { Personas } from './colecciones/Personas'
 import { Solicitudes } from './colecciones/Solicitudes'
 import { Traspaso } from './colecciones/Traspaso'
+import { anotarCorte, resistirCortes } from './conexiones'
 import { SUBIDA } from './fotos/limites'
 import { DatosClub } from './globales/DatosClub'
 import { Horarios } from './globales/Horarios'
@@ -72,12 +73,14 @@ export default buildConfig({
   editor: lexicalEditor(),
   secret: process.env.PAYLOAD_SECRET || '',
   typescript: { outputFile: path.resolve(dirname, 'payload-types.ts') },
-  db: postgresAdapter({
-    pool: { connectionString: process.env.DATABASE_URL },
-    push: false,
-    migrationDir: './migrations',
-    allowIDOnCreate: true,
-  }),
+  db: resistirCortes(
+    postgresAdapter({
+      pool: { connectionString: process.env.DATABASE_URL, onConnect: anotarCorte },
+      push: false,
+      migrationDir: './migrations',
+      allowIDOnCreate: true,
+    }),
+  ),
   sharp,
   upload: {
     limits: { fileSize: SUBIDA },

@@ -602,6 +602,35 @@ describe('scripts/traspaso.ts', () => {
     expect([conAlmacen.codigo, conAlmacen.salida]).toEqual([1, expect.stringContaining('BLOB')])
   }, 60_000)
 
+  test('si se corta la conexión de una foto, se para, lo dice y se puede repetir', async () => {
+    await baseNueva()
+    const cliente = await payload.db.pool.connect()
+    try {
+      // Se puede leer, pero no apuntar: la primera foto se queda esperando con sus ficheros guardados.
+      await cliente.query('begin; lock table traspaso in share row exclusive mode')
+      const ejecucion = ejecutar({})
+      await vi.waitFor(
+        async () =>
+          expect(
+            await consulta(
+              'select pg_terminate_backend(pid) from pg_locks where not granted and pid <> pg_backend_pid()',
+            ),
+          ).toHaveLength(1),
+        { timeout: 30_000, interval: 50 },
+      )
+      const { codigo, salida } = await ejecucion
+      expect(codigo).toBe(1)
+      expect(salida).toContain('Se ha parado. Lo que ya ha entrado se queda')
+      expect(salida).toContain('Se ha cortado una conexión con la base de datos')
+      expect(salida).not.toMatch(/Unhandled|processID|connectionParameters/)
+    } finally {
+      await cliente.query('rollback')
+      cliente.release()
+    }
+    await lanzar()
+    expect((await payload.count({ collection: 'fotos' })).totalDocs).toBe(6)
+  }, 60_000)
+
   test('si se mata el proceso, suelta la reserva, deja los avisos y se puede repetir', async () => {
     await baseNueva()
     const cliente = await payload.db.pool.connect()

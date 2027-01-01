@@ -201,8 +201,6 @@ async function borrarSueltos(req: PayloadRequest) {
 // suelta solo si el proceso muere.
 async function reservar(payload: Payload) {
   const cliente = await payload.db.pool.connect()
-  // Sin esto, perder la conexión tiraría el proceso; así falla la siguiente comprobación.
-  cliente.on('error', () => {})
   const soltar = async () => {
     await cliente.query('rollback').catch(() => {})
     cliente.release(true)
